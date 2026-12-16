@@ -96,13 +96,21 @@ react/cjs/react-jsx-runtime.production.js:
 <div id="pn-sms-bridge" style="position:relative;z-index:99999;pointer-events:auto;max-width:440px;margin:14px auto 32px;padding:14px 16px;border-radius:14px;background:rgba(18,22,33,0.92);border:1px solid rgba(250,204,21,0.28);color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
     <span style="font-size:0.82rem;font-weight:700;letter-spacing:0.04em;color:#facc15;">⚡ KPLC SMS TOKEN READER</span>
-    <span id="pn-meter-tag" style="font-size:0.72rem;color:#94a3b8;">Paste SMS to auto-load</span>
+    <span id="pn-meter-tag" style="font-size:0.72rem;color:#94a3b8;">Paste SMS to auto-fill KES</span>
   </div>
 
-  <textarea id="pn-sms-box" rows="2" placeholder="Paste Kenya Power SMS here (e.g. Mtr: 14209876543 Units: 24.5 kWh...)" style="position:relative;z-index:100000;pointer-events:auto;user-select:text;-webkit-user-select:text;width:100%;box-sizing:border-box;padding:9px 11px;border-radius:10px;background:#0b1120;color:#fff;border:1px solid #334155;font-size:0.84rem;margin-bottom:8px;resize:none;"></textarea>
+  <!-- Home Size Preset Selector -->
+  <select id="pn-house-preset" style="position:relative;z-index:100000;pointer-events:auto;width:100%;padding:9px 10px;border-radius:10px;background:#0b1120;color:#e2e8f0;border:1px solid #334155;font-size:0.82rem;margin-bottom:8px;">
+    <option value="80|Single Room / Bedsitter">🏠 Single Room / Bedsitter (~80W average)</option>
+    <option value="150|1-Bedroom Home" selected>🏡 1-Bedroom Home (~150W average)</option>
+    <option value="250|2-3 Bedroom Home">🏘️ 2-3 Bedroom Home (~250W average)</option>
+    <option value="450|Heavy Usage / 4BR+">⚡ Heavy Usage / 4BR+ (~450W average)</option>
+  </select>
+
+  <textarea id="pn-sms-box" rows="2" placeholder="Paste Kenya Power / M-Pesa SMS here (e.g. Mtr: 14209876543 Amt: KES 500.00 Units: 20.0...)" style="position:relative;z-index:100000;pointer-events:auto;user-select:text;-webkit-user-select:text;width:100%;box-sizing:border-box;padding:9px 11px;border-radius:10px;background:#0b1120;color:#fff;border:1px solid #334155;font-size:0.84rem;margin-bottom:8px;resize:none;"></textarea>
 
   <div style="display:flex;gap:8px;">
-    <button type="button" id="pn-apply-sms" style="position:relative;z-index:100000;pointer-events:auto;flex:2;padding:10px;border:none;border-radius:10px;background:#eab308;color:#0f172a;font-weight:700;cursor:pointer;font-size:0.86rem;">⚡ Extract & Load into Tracker</button>
+    <button type="button" id="pn-apply-sms" style="position:relative;z-index:100000;pointer-events:auto;flex:2;padding:10px;border:none;border-radius:10px;background:#eab308;color:#0f172a;font-weight:700;cursor:pointer;font-size:0.86rem;">⚡ Extract KES & Start</button>
     <button type="button" id="pn-test-bell" style="position:relative;z-index:100000;pointer-events:auto;flex:1;padding:10px;border:1px solid #475569;border-radius:10px;background:#1e293b;color:#e2e8f0;font-weight:600;cursor:pointer;font-size:0.82rem;">🔔 Notify</button>
   </div>
   <div id="pn-bridge-msg" style="margin-top:6px;font-size:0.78rem;color:#4ade80;min-height:16px;"></div>
@@ -111,20 +119,23 @@ react/cjs/react-jsx-runtime.production.js:
 <script>
 (function() {
   const smsBox = document.getElementById('pn-sms-box');
+  const presetSelect = document.getElementById('pn-house-preset');
   const msgEl = document.getElementById('pn-bridge-msg');
   const meterTag = document.getElementById('pn-meter-tag');
   let lowAlertSent = false;
+
+  // Restore saved house preset
+  const savedPreset = localStorage.getItem('pn_house_preset');
+  if (savedPreset) presetSelect.value = savedPreset;
+  presetSelect.addEventListener('change', () => {
+    localStorage.setItem('pn_house_preset', presetSelect.value);
+  });
 
   function setReactInputValue(input, value) {
     const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
     nativeSetter.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-
-  function findUnitsInput() {
-    const inputs = Array.from(document.querySelectorAll('input[type="number"], input[type="text"]')).filter(el => el.id !== 'pn-sms-box');
-    return inputs.find(el => /unit|kwh|token|start|balance|amount/i.test((el.placeholder || '') + (el.name || '') + (el.id || ''))) || inputs[0];
   }
 
   function clickButtonMatching(regex) {
@@ -137,23 +148,39 @@ react/cjs/react-jsx-runtime.production.js:
     return false;
   }
 
-  function injectAndStart(extractedUnits) {
-    const unitInput = findUnitsInput();
-    if (!unitInput) return false;
+  function injectKesAndStart(kesAmount) {
+    const inputs = Array.from(document.querySelectorAll('input[type="number"], input[type="text"]')).filter(el => el.id !== 'pn-sms-box');
+    const kesInput = inputs[0];
+    if (!kesInput) return false;
 
-    const currentVal = parseFloat(unitInput.value) || 0;
-    const newTotal = currentVal > 0 ? (currentVal + extractedUnits).toFixed(2) : String(extractedUnits);
-    setReactInputValue(unitInput, newTotal);
+    // 1. Fill Step 1: KES Token Amount
+    setReactInputValue(kesInput, String(kesAmount));
 
-    // Automatically click Start / Track button after filling the units box
+    // 2. Check Step 2: If no custom devices are added yet, load the selected House Preset
+    const bodyText = document.body.innerText || '';
+    const hasDeviceAlready = /\d+\s*W\b/i.test(bodyText.split('STEP 2')[1] || '');
+    const deviceNameInput = inputs.find(el => /device|fridge|name/i.test(el.placeholder || ''));
+    const wattsInput = inputs.find(el => /watt/i.test(el.placeholder || ''));
+
+    const [presetWatts, presetLabel] = presetSelect.value.split('|');
+
+    if (!hasDeviceAlready && deviceNameInput && wattsInput) {
+      setReactInputValue(deviceNameInput, presetLabel);
+      setReactInputValue(wattsInput, presetWatts);
+      setTimeout(() => {
+        clickButtonMatching(/add device/i);
+      }, 100);
+    }
+
+    // 3. Automatically click START TRACKING
     setTimeout(() => {
-      clickButtonMatching(/start|track|begin|calculate|launch/i);
-    }, 120);
+      clickButtonMatching(/start tracking|start|track/i);
+    }, 260);
 
     smsBox.value = '';
     lowAlertSent = false;
     msgEl.style.color = '#4ade80';
-    msgEl.textContent = `✅ Loaded ${newTotal} units straight into your Live Tracker!`;
+    msgEl.textContent = `✅ Loaded KES ${kesAmount}${!hasDeviceAlready ? ' + ' + presetLabel + ' (' + presetWatts + 'W)' : ''} and started tracking!`;
     return true;
   }
 
@@ -161,37 +188,47 @@ react/cjs/react-jsx-runtime.production.js:
     const text = smsBox.value.trim();
     if (!text) {
       msgEl.style.color = '#facc15';
-      msgEl.textContent = '⚠️ Paste your KPLC SMS first.';
+      msgEl.textContent = '⚠️ Paste your KPLC or M-Pesa SMS first.';
       return;
     }
 
+    // Extract KPLC Meter Number
     const meterMatch = text.match(/(?:mtr|meter|acc(?:ount)?)[\s:.-]*(\d{8,13})/i) || text.match(/\b(\d{11})\b/);
-    const unitsMatch = text.match(/units?[\s:.-]*(\d+(?:\.\d+)?)/i) || text.match(/(\d+(?:\.\d+)?)\s*kwh/i) || text.match(/^(\d+(?:\.\d+)?)$/);
-
-    if (!unitsMatch) {
-      msgEl.style.color = '#f87171';
-      msgEl.textContent = '⚠️ Could not detect kWh units in that message.';
-      return;
-    }
-
-    const extractedUnits = parseFloat(unitsMatch[1]);
     if (meterMatch) {
       meterTag.textContent = `Mtr: ${meterMatch[1]}`;
       localStorage.setItem('pn_saved_meter', meterMatch[1]);
     }
 
-    // Try filling immediately if already on the setup screen
-    if (injectAndStart(extractedUnits)) return;
+    // Extract KES / Ksh Amount (e.g., "Amt: KES 500.00", "Ksh500", "KES 1,200", or plain number)
+    const cleanText = text.replace(/,/g, '');
+    const kesMatch = cleanText.match(/(?:amt|amount|kes|ksh|paid)[\s:.-]*(?:kes|ksh)?[\s:.-]*(\d+(?:\.\d+)?)/i) || cleanText.match(/^(\d+(?:\.\d+)?)$/);
+    const unitsMatch = cleanText.match(/units?[\s:.-]*(\d+(?:\.\d+)?)/i) || cleanText.match(/(\d+(?:\.\d+)?)\s*kwh/i);
 
-    // Otherwise, automatically tap Reset or Back to open the setup screen, then fill & start
-    const switched = clickButtonMatching(/^reset$|back/i);
+    let extractedKes = null;
+    if (kesMatch) {
+      extractedKes = parseFloat(kesMatch[1]);
+    } else if (unitsMatch) {
+      extractedKes = Math.round(parseFloat(unitsMatch[1]) * 25);
+    }
+
+    if (!extractedKes || extractedKes <= 0) {
+      msgEl.style.color = '#f87171';
+      msgEl.textContent = '⚠️ Could not detect KES amount in that message.';
+      return;
+    }
+
+    // Fill immediately if already on HOME SETUP screen
+    if (injectKesAndStart(extractedKes)) return;
+
+    // Otherwise tap Reset on LIVE TRACKING screen to open HOME SETUP, then fill & start
+    const switched = clickButtonMatching(/^reset$/i);
     if (switched) {
       setTimeout(() => {
-        if (!injectAndStart(extractedUnits)) {
+        if (!injectKesAndStart(extractedKes)) {
           msgEl.style.color = '#38bdf8';
-          msgEl.textContent = `✅ Extracted ${extractedUnits} units—enter ${extractedUnits} in your units box above.`;
+          msgEl.textContent = `✅ Extracted KES ${extractedKes}—enter ${extractedKes} in Step 1 above.`;
         }
-      }, 200);
+      }, 220);
     }
   });
 
