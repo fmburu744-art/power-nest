@@ -96,7 +96,7 @@ react/cjs/react-jsx-runtime.production.js:
 <div id="pn-sms-bridge" style="position:relative;z-index:99999;pointer-events:auto;max-width:440px;margin:14px auto 32px;padding:14px 16px;border-radius:14px;background:rgba(18,22,33,0.92);border:1px solid rgba(250,204,21,0.28);color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
     <span style="font-size:0.82rem;font-weight:700;letter-spacing:0.04em;color:#facc15;">⚡ KPLC SMS TOKEN READER</span>
-    <span id="pn-meter-tag" style="font-size:0.72rem;color:#94a3b8;">Paste SMS to auto-fill units</span>
+    <span id="pn-meter-tag" style="font-size:0.72rem;color:#94a3b8;">Paste SMS to auto-load</span>
   </div>
 
   <textarea id="pn-sms-box" rows="2" placeholder="Paste Kenya Power SMS here (e.g. Mtr: 14209876543 Units: 24.5 kWh...)" style="position:relative;z-index:100000;pointer-events:auto;user-select:text;-webkit-user-select:text;width:100%;box-sizing:border-box;padding:9px 11px;border-radius:10px;background:#0b1120;color:#fff;border:1px solid #334155;font-size:0.84rem;margin-bottom:8px;resize:none;"></textarea>
@@ -115,12 +115,46 @@ react/cjs/react-jsx-runtime.production.js:
   const meterTag = document.getElementById('pn-meter-tag');
   let lowAlertSent = false;
 
-  // Helper to update React controlled inputs reliably
   function setReactInputValue(input, value) {
     const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
     nativeSetter.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function findUnitsInput() {
+    const inputs = Array.from(document.querySelectorAll('input[type="number"], input[type="text"]')).filter(el => el.id !== 'pn-sms-box');
+    return inputs.find(el => /unit|kwh|token|start|balance|amount/i.test((el.placeholder || '') + (el.name || '') + (el.id || ''))) || inputs[0];
+  }
+
+  function clickButtonMatching(regex) {
+    const buttons = Array.from(document.querySelectorAll('button'));
+    const target = buttons.find(btn => btn.id !== 'pn-apply-sms' && btn.id !== 'pn-test-bell' && regex.test((btn.innerText || btn.textContent || '').trim()));
+    if (target) {
+      target.click();
+      return true;
+    }
+    return false;
+  }
+
+  function injectAndStart(extractedUnits) {
+    const unitInput = findUnitsInput();
+    if (!unitInput) return false;
+
+    const currentVal = parseFloat(unitInput.value) || 0;
+    const newTotal = currentVal > 0 ? (currentVal + extractedUnits).toFixed(2) : String(extractedUnits);
+    setReactInputValue(unitInput, newTotal);
+
+    // Automatically click Start / Track button after filling the units box
+    setTimeout(() => {
+      clickButtonMatching(/start|track|begin|calculate|launch/i);
+    }, 120);
+
+    smsBox.value = '';
+    lowAlertSent = false;
+    msgEl.style.color = '#4ade80';
+    msgEl.textContent = `✅ Loaded ${newTotal} units straight into your Live Tracker!`;
+    return true;
   }
 
   document.getElementById('pn-apply-sms').addEventListener('click', function() {
@@ -146,31 +180,25 @@ react/cjs/react-jsx-runtime.production.js:
       localStorage.setItem('pn_saved_meter', meterMatch[1]);
     }
 
-    // Look for an active units input on the setup screen
-    const inputs = Array.from(document.querySelectorAll('input[type="number"], input[type="text"]'));
-    const unitInput = inputs.find(el => /unit|kwh|token|start|balance/i.test((el.placeholder || '') + (el.name || '') + (el.id || ''))) || inputs[0];
+    // Try filling immediately if already on the setup screen
+    if (injectAndStart(extractedUnits)) return;
 
-    if (unitInput) {
-      const currentVal = parseFloat(unitInput.value) || 0;
-      const newTotal = (currentVal + extractedUnits).toFixed(2);
-      setReactInputValue(unitInput, newTotal);
-      smsBox.value = '';
-      lowAlertSent = false;
-      msgEl.style.color = '#4ade80';
-      msgEl.textContent = `✅ Extracted ${extractedUnits} units! Loaded ${newTotal} kWh into your tracker.`;
-    } else {
-      // If currently on the LIVE TRACKING view, prompt user to tap Reset/Back or copy units
-      navigator.clipboard && navigator.clipboard.writeText(String(extractedUnits)).catch(() => {});
-      msgEl.style.color = '#38bdf8';
-      msgEl.textContent = `✅ Found ${extractedUnits} units (copied!). Tap "Reset" or "← Back" above to enter ${extractedUnits} units.`;
+    // Otherwise, automatically tap Reset or Back to open the setup screen, then fill & start
+    const switched = clickButtonMatching(/^reset$|back/i);
+    if (switched) {
+      setTimeout(() => {
+        if (!injectAndStart(extractedUnits)) {
+          msgEl.style.color = '#38bdf8';
+          msgEl.textContent = `✅ Extracted ${extractedUnits} units—enter ${extractedUnits} in your units box above.`;
+        }
+      }, 200);
     }
   });
 
-  // Restore saved meter badge
   const savedMeter = localStorage.getItem('pn_saved_meter');
   if (savedMeter) meterTag.textContent = `Mtr: ${savedMeter}`;
 
-  // Background watcher: fires real Android notification when your green KPLC gauge drops below 3.0 units
+  // Background watcher for low KPLC units (< 3.0)
   setInterval(() => {
     const bodyText = document.body.innerText || '';
     const match = bodyText.match(/KPLC UNITS REMAINING[\s\S]{0,40}?(\d+\.\d+)\s*units/i);
