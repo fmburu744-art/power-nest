@@ -93,36 +93,36 @@ react/cjs/react-jsx-runtime.production.js:
 */
 </script><script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</script>...})}})}})});</script>
 <!-- === POWERNEST UPGRADE: KPLC SMS PARSER & LOW-TOKEN NOTIFICATIONS === -->
-<div id="pn-kplc-widget" style="max-width:480px;margin:20px auto;padding:18px;border-radius:16px;background:rgba(18,22,33,0.95);border:1px solid rgba(255,215,0,0.25);color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.4);">
+<div id="pn-kplc-widget" style="position:relative;z-index:99999;pointer-events:auto;max-width:480px;margin:20px auto 40px;padding:18px;border-radius:16px;background:rgba(18,22,33,0.98);border:1px solid rgba(255,215,0,0.35);color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.6);">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
     <h3 style="margin:0;font-size:1.05rem;color:#facc15;">⚡ KPLC Virtual Meter & SMS Reader</h3>
     <span id="pn-meter-badge" style="font-size:0.75rem;padding:3px 8px;border-radius:999px;background:rgba(250,204,21,0.15);color:#fde047;">No Meter Linked</span>
   </div>
 
   <!-- Live Balance Display -->
-  <div style="background:rgba(0,0,0,0.35);padding:14px;border-radius:12px;margin-bottom:14px;text-align:center;">
+  <div style="background:rgba(0,0,0,0.45);padding:14px;border-radius:12px;margin-bottom:14px;text-align:center;">
     <div style="font-size:0.8rem;color:#94a3b8;">Estimated Remaining Balance</div>
     <div id="pn-units-display" style="font-size:2rem;font-weight:700;color:#4ade80;margin:4px 0;">0.00 kWh</div>
     <div id="pn-days-left" style="font-size:0.82rem;color:#cbd5e1;">Paste a KPLC token SMS below to start tracking</div>
   </div>
 
   <!-- Home Usage Profile Selector -->
-  <label style="display:block;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;">Home Daily Burn Rate Profile:</label>
-  <select id="pn-burn-rate" style="width:100%;padding:10px;border-radius:10px;background:#0f172a;color:#fff;border:1px solid #334155;margin-bottom:12px;font-size:0.9rem;">
+  <label for="pn-burn-rate" style="display:block;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;">Home Daily Burn Rate Profile:</label>
+  <select id="pn-burn-rate" style="position:relative;z-index:100000;pointer-events:auto;width:100%;padding:10px;border-radius:10px;background:#0f172a;color:#fff;border:1px solid #334155;margin-bottom:12px;font-size:0.9rem;">
     <option value="2.5">Light Usage (Bedsitter / 1BR ~ 2.5 kWh/day)</option>
     <option value="5.5" selected>Standard Home (2-3BR + Fridge ~ 5.5 kWh/day)</option>
     <option value="10.0">Heavy Usage (Water Heater / Office ~ 10.0 kWh/day)</option>
   </select>
 
   <!-- Paste KPLC SMS Box -->
-  <label style="display:block;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;">Paste KPLC / M-Pesa Token SMS (or enter units):</label>
-  <textarea id="pn-sms-input" rows="3" placeholder="e.g. Mtr: 14209876543 Token: 1234-5678-9012-3456-7890 Units: 24.5 kWh Amt: KES 500..." style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;background:#0f172a;color:#fff;border:1px solid #334155;font-size:0.85rem;margin-bottom:10px;"></textarea>
+  <label for="pn-sms-input" style="display:block;font-size:0.8rem;color:#94a3b8;margin-bottom:4px;">Paste KPLC / M-Pesa Token SMS (or enter units):</label>
+  <textarea id="pn-sms-input" rows="3" placeholder="e.g. Mtr: 14209876543 Token: 1234-5678-9012-3456-7890 Units: 24.5 kWh Amt: KES 500..." style="position:relative;z-index:100000;pointer-events:auto;user-select:text;-webkit-user-select:text;width:100%;box-sizing:border-box;padding:10px;border-radius:10px;background:#0f172a;color:#fff;border:1px solid #334155;font-size:0.85rem;margin-bottom:10px;"></textarea>
 
   <div style="display:flex;gap:8px;">
-    <button id="pn-parse-btn" style="flex:2;padding:11px;border:none;border-radius:10px;background:#eab308;color:#0f172a;font-weight:700;cursor:pointer;font-size:0.9rem;">+ Load Token SMS</button>
-    <button id="pn-notify-btn" style="flex:1;padding:11px;border:1px solid #475569;border-radius:10px;background:#1e293b;color:#e2e8f0;font-weight:600;cursor:pointer;font-size:0.85rem;">🔔 Alerts</button>
+    <button type="button" id="pn-parse-btn" style="position:relative;z-index:100000;pointer-events:auto;flex:2;padding:11px;border:none;border-radius:10px;background:#eab308;color:#0f172a;font-weight:700;cursor:pointer;font-size:0.9rem;">+ Load Token SMS</button>
+    <button type="button" id="pn-notify-btn" style="position:relative;z-index:100000;pointer-events:auto;flex:1;padding:11px;border:1px solid #475569;border-radius:10px;background:#1e293b;color:#e2e8f0;font-weight:600;cursor:pointer;font-size:0.85rem;">🔔 Alerts</button>
   </div>
-  <div id="pn-status-msg" style="margin-top:8px;font-size:0.8rem;color:#38bdf8;"></div>
+  <div id="pn-status-msg" style="margin-top:8px;font-size:0.82rem;color:#38bdf8;min-height:18px;"></div>
 </div>
 
 <script>
@@ -179,15 +179,16 @@ react/cjs/react-jsx-runtime.production.js:
     }
   }
 
-  document.getElementById('pn-parse-btn').addEventListener('click', () => {
+  document.getElementById('pn-parse-btn').addEventListener('click', function() {
     const text = smsInput.value.trim();
-    if (!text) return;
+    if (!text) {
+      statusMsg.textContent = '⚠️ Please paste a KPLC SMS or enter a kWh number first.';
+      return;
+    }
 
-    // Extract KPLC Meter Number (usually 11 digits)
     const meterMatch = text.match(/(?:mtr|meter|acc(?:ount)?)[\s:.-]*(\d{8,13})/i) || text.match(/\b(\d{11})\b/);
     if (meterMatch) state.meter = meterMatch[1];
 
-    // Extract Units (e.g., "Units: 24.5" or "24.5 kWh" or standalone number)
     const unitsMatch = text.match(/units?[\s:.-]*(\d+(?:\.\d+)?)/i) || text.match(/(\d+(?:\.\d+)?)\s*kwh/i) || text.match(/^(\d+(?:\.\d+)?)$/);
 
     if (unitsMatch) {
@@ -205,14 +206,14 @@ react/cjs/react-jsx-runtime.production.js:
     }
   });
 
-  rateSelect.addEventListener('change', () => {
+  rateSelect.addEventListener('change', function() {
     updateMeterCalculation();
     state.dailyRate = parseFloat(rateSelect.value);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     updateMeterCalculation();
   });
 
-  document.getElementById('pn-notify-btn').addEventListener('click', async () => {
+  document.getElementById('pn-notify-btn').addEventListener('click', async function() {
     if (!('Notification' in window)) {
       statusMsg.textContent = 'Notifications are not supported on this device.';
       return;
@@ -222,7 +223,7 @@ react/cjs/react-jsx-runtime.production.js:
       statusMsg.textContent = '🔔 Low-token alerts enabled! Sending test alert...';
       triggerLowTokenAlert(state.units || 2.5);
     } else {
-      statusMsg.textContent = '⚠️ Please allow notifications in your phone Settings for PowerNest.';
+      statusMsg.textContent = '⚠️ Please allow notifications in your browser/phone Settings for PowerNest.';
     }
   });
 
