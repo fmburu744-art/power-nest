@@ -245,6 +245,7 @@ react/cjs/react-jsx-runtime.production.js:
   var meterTag = document.getElementById('pn-meter-tag');
   var wrap = document.getElementById('pn-sms-bridge');
   var lowAlertSent = false, ntfySent = false;
+  var LOW_LEVEL = 2;                             // alert when units reach this or less
 
   function say(color, text) { msg.style.color = color; msg.textContent = text; }
   function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -380,13 +381,13 @@ react/cjs/react-jsx-runtime.production.js:
     say('#4ade80', 'Synced to ' + typed.toFixed(2) + ' units.' + note);
   });
 
-  // Phone alert when units drop to 3 or less
+  // Phone alert when units drop to 2 or less
   setInterval(function () {
     var t = document.getElementById('root').innerText || '';
     var m = t.match(/KPLC UNITS REMAINING[\s\S]{0,40}?(\d+\.\d+)\s*units/i);
     if (!m) return;
     var u = parseFloat(m[1]);
-    if (u > 3) { lowAlertSent = false; ntfySent = false; return; }
+    if (u > LOW_LEVEL) { lowAlertSent = false; ntfySent = false; return; }
     if (u > 0 && !ntfySent && window.pnNtfy && window.pnNtfy.enabled()) {
       ntfySent = true;
       window.pnNtfy.send('PowerNest: Low KPLC Units!',
@@ -422,7 +423,7 @@ react/cjs/react-jsx-runtime.production.js:
     Notification.requestPermission().then(function (perm) {
       if (perm === 'granted') {
         say('#4ade80', 'Alerts are on. Sending a test...');
-        var title = 'PowerNest alerts active', body = 'You will get an alert when units drop to 3 or less.';
+        var title = 'PowerNest alerts active', body = 'You will get an alert when units drop to 2 or less.';
         if (navigator.serviceWorker && navigator.serviceWorker.controller) {
           navigator.serviceWorker.ready.then(function (r) { r.showNotification(title, { body: body }); });
         } else { new Notification(title, { body: body }); }
