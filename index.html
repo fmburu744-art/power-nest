@@ -481,6 +481,30 @@ react/cjs/react-jsx-runtime.production.js:
     var m = read('pn_saved_meter') || ''; if (buyMeter.value !== m) buyMeter.value = m;
   }, 2000);
 
+  // ---- Install banner: lets people install PowerNest as a real app ----
+  var installEvt = null, installBar = document.createElement('div');
+  installBar.id = 'pn-install';
+  installBar.style.cssText = 'display:none;position:fixed;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:99980;max-width:420px;margin:0 auto;padding:13px 14px;border-radius:16px;background:#111a2e;border:1px solid rgba(212,175,55,.45);box-shadow:0 10px 30px rgba(0,0,0,.55);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;align-items:center;gap:12px;';
+  installBar.innerHTML = '<div style="flex:1;min-width:0;"><div style="font-size:.92rem;font-weight:700;color:#fff;">Install PowerNest</div><div id="pn-install-sub" style="font-size:.76rem;color:#9ca3af;line-height:1.4;margin-top:2px;">Use it like a real app, full screen, with alerts.</div></div><button type="button" id="pn-install-go" style="padding:10px 16px;border:none;border-radius:11px;background:#d4af37;color:#111827;font-weight:700;font-size:.86rem;cursor:pointer;">Install</button><button type="button" id="pn-install-x" aria-label="Dismiss" style="padding:6px 8px;border:none;background:transparent;color:#6b7280;font-size:1.2rem;cursor:pointer;">&times;</button>';
+  document.body.appendChild(installBar);
+  var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  function isInstalled() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
+  window.addEventListener('appinstalled', function () { installEvt = null; installBar.style.display = 'none'; store('pn_install_hide', '1'); });
+  if (isIos) { document.getElementById('pn-install-sub').textContent = 'Tap the Share button, then "Add to Home Screen".'; document.getElementById('pn-install-go').style.display = 'none'; }
+  document.getElementById('pn-install-go').addEventListener('click', function () {
+    if (!installEvt) return;
+    installEvt.prompt();
+    (installEvt.userChoice || Promise.resolve()).then(function () { installEvt = null; installBar.style.display = 'none'; });
+  });
+  document.getElementById('pn-install-x').addEventListener('click', function () { store('pn_install_hide', '1'); installBar.style.display = 'none'; });
+  setInterval(function () {
+    var t = document.getElementById('root').innerText || '';
+    var onMenu = /Good (morning|afternoon|evening)/.test(t) && /Home Appliances/.test(t);
+    var can = (installEvt || isIos) && !isInstalled() && read('pn_install_hide') !== '1';
+    installBar.style.display = (onMenu && can) ? 'flex' : 'none';
+  }, 700);
+
   // ---- Pop-up alerts (web push through the PowerNest Cloudflare Worker) ----
   var LOW = LOW_LEVEL, CRIT = CRIT_LEVEL;
   var pushBtn = document.getElementById('pn-push-btn'), pushTest = document.getElementById('pn-push-test');

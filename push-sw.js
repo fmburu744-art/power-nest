@@ -27,7 +27,7 @@ self.addEventListener('push', function (e) {
       body: m.body, tag: m.tag, renotify: true,
       vibrate: level === 'crit' ? [300, 150, 300, 150, 300] : [200, 100, 200],
       requireInteraction: level === 'crit',
-      icon: 'icon-192.png', badge: 'icon-192.png'
+      icon: 'icon-192.png', badge: 'badge-96.png'
     });
   }));
 });
