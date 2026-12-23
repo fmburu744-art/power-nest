@@ -1,0 +1,13 @@
+{
+  "appId": "com.boiempire.powernest",
+  "appName": "PowerNest",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
+}
