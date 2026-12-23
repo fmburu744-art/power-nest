@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "575573503167",
+    "project_id": "powernest-f2fee",
+    "storage_bucket": "powernest-f2fee.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:575573503167:android:940ea827de101199882a0a",
+        "android_client_info": {
+          "package_name": "com.boiempire.powernest"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB4seuyl1Eac-8qEYK9AqeJCJEEJHhOibk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
