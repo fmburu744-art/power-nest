@@ -591,6 +591,45 @@ react/cjs/react-jsx-runtime.production.js:
     }).then(function () { store('pn_push_on', '0'); showPushState(); say('#94a3b8', 'Pop-up alerts are off.'); })
       .catch(function () { store('pn_push_on', '0'); showPushState(); });
   }
+  // ---- Android app: alerts scheduled on the phone, plus Firebase for messages ----
+  var cap = window.Capacitor;
+  if (cap && cap.isNativePlatform && cap.isNativePlatform()) {
+    var LN = cap.Plugins.LocalNotifications, FCM = cap.Plugins.PushNotifications;
+    var note = function (id, title, body, at) { return { id: id, title: title, body: body, channelId: 'pn-alerts', schedule: { at: new Date(at), allowWhileIdle: true } }; };
+    pushSync = function () {
+      if (read('pn_push_on') !== '1') return Promise.resolve();
+      var st = getState();
+      if (!st) return LN.cancel({ notifications: [{ id: 1 }, { id: 2 }] }).catch(function () {});
+      var list = [], low = alertTime(st, LOW), crit = alertTime(st, CRIT), soon = Date.now() + 60000;
+      if (low > soon) list.push(note(1, 'PowerNest: Low KPLC Units', 'About ' + LOW + ' units left. Top up soon.', low));
+      if (crit > soon) list.push(note(2, 'PowerNest: Units almost finished!', 'About ' + CRIT + ' units left. Top up now.', crit));
+      return list.length ? LN.schedule({ notifications: list }).catch(function () {}) : Promise.resolve();
+    };
+    pushEnable = function () {
+      LN.requestPermissions().then(function (r) {
+        if (r.display !== 'granted') throw new Error('Allow notifications for PowerNest in your phone settings.');
+        return LN.createChannel({ id: 'pn-alerts', name: 'Unit alerts', importance: 5 });
+      }).then(function () {
+        store('pn_push_on', '1'); showPushState();
+        if (FCM) FCM.requestPermissions().then(function () { return FCM.register(); }).catch(function () {});
+        return pushSync();
+      }).then(function () { say('#4ade80', 'Alerts are ON. You will be alerted at about ' + LOW + ' and ' + CRIT + ' units, even with the app closed.'); })
+        .catch(function (e) { say('#f87171', (e && e.message) || 'Could not turn on alerts.'); });
+    };
+    pushDisable = function () {
+      LN.cancel({ notifications: [{ id: 1 }, { id: 2 }] }).catch(function () {});
+      store('pn_push_on', '0'); showPushState(); say('#94a3b8', 'Alerts are off.');
+    };
+    pushTest.addEventListener('click', function (e) {
+      e.stopImmediatePropagation();
+      if (read('pn_push_on') !== '1') { say('#facc15', 'Turn on pop-up alerts first.'); return; }
+      LN.schedule({ notifications: [note(3, 'PowerNest test', 'Alerts are working.', Date.now() + 10000)] })
+        .then(function () { say('#4ade80', 'Test set. Close the app now; it should pop up in about 10 seconds.'); });
+    });
+    if (read('pn_push_on') === '1') { if (FCM) FCM.register().catch(function () {}); setTimeout(pushSync, 4000); setInterval(pushSync, 60000); }
+    document.addEventListener('visibilitychange', function () { if (document.hidden) pushSync(); });
+  }
+
   pushBtn.addEventListener('click', function () { if (read('pn_push_on') === '1') pushDisable(); else pushEnable(); });
   pushTest.addEventListener('click', function () {
     if (read('pn_push_on') !== '1') { say('#facc15', 'Turn on pop-up alerts first.'); return; }
