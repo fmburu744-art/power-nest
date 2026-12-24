@@ -26,7 +26,7 @@ jobs:
       - name: Copy web files into www
         run: |
           mkdir -p www
-          cp index.html manifest.webmanifest push-sw.js sw.js www/
+          cp index.html manifest.webmanifest www/
           cp icon-*.png badge-96.png www/
 
       - name: Add Android project
@@ -37,6 +37,15 @@ jobs:
 
       - name: Sync web files
         run: npx cap sync android
+
+      - name: Set app logo
+        run: |
+          for p in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            d=android/app/src/main/res/mipmap-${p%:*}
+            convert icon-512.png -resize ${p#*:}x${p#*:} $d/ic_launcher.png
+            cp $d/ic_launcher.png $d/ic_launcher_round.png
+          done
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
 
       - name: Build debug APK
         run: cd android && ./gradlew assembleDebug
