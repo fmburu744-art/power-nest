@@ -46,6 +46,12 @@ jobs:
           done
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
 
+      - name: Set notification icon
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          cp badge-96.png android/app/src/main/res/drawable/ic_stat_pn.png
+          sed -i 's|</application>|<meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_pn" /></application>|' android/app/src/main/AndroidManifest.xml
+
       - name: Build debug APK
         run: cd android && ./gradlew assembleDebug
 
