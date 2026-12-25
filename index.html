@@ -212,6 +212,7 @@ react/cjs/react-jsx-runtime.production.js:
       <span id="pn-meter-tag" style="font-size:0.72rem;color:#94a3b8;">Paste SMS to start</span>
     </div>
     <select id="pn-house-preset" style="width:100%;padding:9px 10px;border-radius:10px;background:#0b1120;color:#e2e8f0;border:1px solid #334155;font-size:0.82rem;margin-bottom:8px;">
+      <option value="12|Comrade: phones, bulb, radio">Comrade: phones, bulb, radio (~12W average)</option>
       <option value="20|Single Room / Bedsitter">Single Room / Bedsitter (~20W average)</option>
       <option value="150|1-Bedroom Home" selected>1-Bedroom Home (~150W average)</option>
       <option value="250|2-3 Bedroom Home">2-3 Bedroom Home (~250W average)</option>
@@ -233,23 +234,6 @@ react/cjs/react-jsx-runtime.production.js:
       </div>
     </div>
     <div style="border-top:1px solid #1e293b;margin-top:10px;padding-top:10px;">
-      <div style="font-size:0.76rem;color:#94a3b8;margin-bottom:6px;">&#128179; Buy tokens with M-Pesa (you pay Kenya Power directly)</div>
-      <div style="display:flex;gap:8px;margin-bottom:6px;">
-        <input id="pn-buy-amt" type="number" inputmode="numeric" placeholder="Amount in KSh" style="flex:2;padding:9px 11px;border-radius:10px;background:#0b1120;color:#fff;border:1px solid #334155;font-size:0.84rem;box-sizing:border-box;min-width:0;">
-        <button type="button" id="pn-buy-amt-copy" style="flex:1;padding:10px;border:1px solid #475569;border-radius:10px;background:#1e293b;color:#e2e8f0;font-weight:600;cursor:pointer;font-size:0.82rem;">Copy</button>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
-        <div style="flex:2;padding:9px 11px;border-radius:10px;background:#0b1120;border:1px solid #334155;font-size:0.84rem;color:#e2e8f0;box-sizing:border-box;">Paybill <b style="color:#facc15;letter-spacing:0.04em;">888880</b></div>
-        <button type="button" id="pn-buy-pb-copy" style="flex:1;padding:10px;border:1px solid #475569;border-radius:10px;background:#1e293b;color:#e2e8f0;font-weight:600;cursor:pointer;font-size:0.82rem;">Copy</button>
-      </div>
-      <div style="display:flex;gap:8px;margin-bottom:6px;">
-        <input id="pn-buy-meter" type="tel" inputmode="numeric" autocomplete="off" placeholder="Your meter number" style="flex:2;padding:9px 11px;border-radius:10px;background:#0b1120;color:#fff;border:1px solid #334155;font-size:0.84rem;box-sizing:border-box;min-width:0;">
-        <button type="button" id="pn-buy-meter-copy" style="flex:1;padding:10px;border:1px solid #475569;border-radius:10px;background:#1e293b;color:#e2e8f0;font-weight:600;cursor:pointer;font-size:0.82rem;">Copy</button>
-      </div>
-      <div style="font-size:0.72rem;color:#94a3b8;line-height:1.45;">On your phone: <b>M-Pesa &gt; Lipa na M-Pesa &gt; Pay Bill</b>. Paste the paybill, then your meter number as the account, then the amount, then your PIN. Check the meter number twice. The token comes by SMS: paste it in the box above to start tracking.</div>
-    </div>
-    <div style="border-top:1px solid #1e293b;margin-top:10px;padding-top:10px;">
-      <div style="font-size:0.76rem;color:#94a3b8;margin-bottom:6px;">&#128276; Pop-up alerts from PowerNest itself (work even when the app is closed)</div>
       <div style="display:flex;gap:8px;">
         <button type="button" id="pn-push-btn" style="flex:2;padding:10px;border:none;border-radius:10px;background:#16a34a;color:#fff;font-weight:700;cursor:pointer;font-size:0.84rem;">Turn on pop-up alerts</button>
         <button type="button" id="pn-push-test" style="flex:1;padding:10px;border:1px solid #475569;border-radius:10px;background:#1e293b;color:#e2e8f0;font-weight:600;cursor:pointer;font-size:0.82rem;">Test</button>
@@ -432,13 +416,26 @@ react/cjs/react-jsx-runtime.production.js:
     say('#4ade80', 'Synced to ' + typed.toFixed(2) + ' units.' + note);
   });
 
-  // Phone alerts at 2 units (low) and 0.5 units (almost finished)
+  // Alert levels that fit the home: first warning at about 2 days of power left, last one at about 1 day.
+  // Big homes still get 2 units and 0.5 units. A small home (like a Comrade at 12W) gets lower levels.
+  function lowLevel() {
+    var st = getState(), w = st ? totalWatts(st) : 0;
+    if (!(w > 0)) return LOW_LEVEL;
+    return Math.min(LOW_LEVEL, Math.max(0.3, w * 0.048));
+  }
+  function critLevel() {
+    var st = getState(), w = st ? totalWatts(st) : 0;
+    if (!(w > 0)) return CRIT_LEVEL;
+    return Math.min(CRIT_LEVEL, Math.max(0.1, w * 0.024));
+  }
+  // Phone alerts: first warning (low) and last warning (almost finished)
   setInterval(function () {
     var t = document.getElementById('root').innerText || '';
     var m = t.match(/KPLC UNITS REMAINING[\s\S]{0,40}?(\d+\.\d+)\s*units/i);
     if (!m) return;
     var u = parseFloat(m[1]);
-    if (u > LOW_LEVEL) { lowAlertSent = false; critAlertSent = false; pushMarked = false; pushMarkedCrit = false; return; }
+    var LV = lowLevel(), CV = critLevel();
+    if (u > LV) { lowAlertSent = false; critAlertSent = false; pushMarked = false; pushMarkedCrit = false; return; }
     function show(title, body, crit) {
       if (!('Notification' in window) || Notification.permission !== 'granted') return;
       var opts = { body: body, vibrate: crit ? [300, 150, 300, 150, 300] : [200, 100, 200], tag: crit ? 'pn-crit' : 'pn-low' };
@@ -449,37 +446,11 @@ react/cjs/react-jsx-runtime.production.js:
     var meter = read('pn_saved_meter') ? ' on meter ' + read('pn_saved_meter') : '';
     if (u > 0 && !pushMarked && read('pn_push_on') === '1') { pushMarked = true; pushSync(true, 'low'); }
     if (u > 0 && !lowAlertSent) { lowAlertSent = true; show('PowerNest: Low KPLC Units', 'Only ' + u.toFixed(2) + ' units left' + meter + '. Top up soon.', false); }
-    if (u > 0 && u <= CRIT_LEVEL) {
+    if (u > 0 && u <= CV) {
       if (!pushMarkedCrit && read('pn_push_on') === '1') { pushMarkedCrit = true; pushSync(true, 'crit'); }
       if (!critAlertSent) { critAlertSent = true; show('PowerNest: Units almost finished!', 'Only ' + u.toFixed(2) + ' units left' + meter + '. Top up now.', true); }
     }
   }, 15000);
-
-  // ---- Buy tokens (M-Pesa paybill helper: shows the numbers, you pay Kenya Power yourself) ----
-  var buyAmt = document.getElementById('pn-buy-amt'), buyMeter = document.getElementById('pn-buy-meter');
-  buyMeter.value = read('pn_saved_meter') || '';
-  function copyText(txt, what) {
-    if (!txt) { say('#facc15', 'Type the ' + what + ' first.'); return; }
-    function done() { say('#4ade80', what + ' copied: ' + txt); }
-    function fallback() {
-      var ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); done(); } catch (e) { say('#f87171', 'Could not copy. Press and hold the number to copy it.'); }
-      document.body.removeChild(ta);
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, fallback); else fallback();
-  }
-  buyMeter.addEventListener('input', function () {
-    var d = buyMeter.value.replace(/\D/g, '');
-    if (d) { store('pn_saved_meter', d); meterTag.textContent = 'Mtr: ' + d; }
-  });
-  document.getElementById('pn-buy-amt-copy').addEventListener('click', function () { copyText(String(buyAmt.value || '').replace(/\D/g, ''), 'amount'); });
-  document.getElementById('pn-buy-pb-copy').addEventListener('click', function () { copyText('888880', 'paybill'); });
-  document.getElementById('pn-buy-meter-copy').addEventListener('click', function () { copyText(buyMeter.value.replace(/\D/g, ''), 'meter number'); });
-  setInterval(function () { // pick up a meter number the SMS reader just saved
-    if (document.activeElement === buyMeter) return;
-    var m = read('pn_saved_meter') || ''; if (buyMeter.value !== m) buyMeter.value = m;
-  }, 2000);
 
   // ---- Install banner: lets people install PowerNest as a real app ----
   var installEvt = null, installBar = document.createElement('div');
@@ -556,7 +527,7 @@ react/cjs/react-jsx-runtime.production.js:
     return pushReg().then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; }).then(function (sub) {
       if (!sub) return;
       if (alerted) return pushPost('/sub', sub, { alerted: alerted });
-      var st = getState(), lowAt = alertTime(st, LOW), critAt = alertTime(st, CRIT);
+      var st = getState(), lowAt = alertTime(st, lowLevel()), critAt = alertTime(st, critLevel());
       var last = parseFloat(read('pn_push_last') || '0'), lastAt = parseFloat(read('pn_push_at') || '0');
       var stale = Date.now() - last > 3 * 86400000;
       var moved = Math.abs((lowAt || 0) - lastAt) > 15 * 60000;
@@ -582,7 +553,7 @@ react/cjs/react-jsx-runtime.production.js:
       });
     }).then(function (sub) {
       store('pn_push_on', '1'); showPushState();
-      return pushSync(true).then(function () { say('#4ade80', 'Pop-up alerts are ON. You will be alerted at ' + LOW + ' units and again at ' + CRIT + ' units, even with the app closed.'); });
+      return pushSync(true).then(function () { say('#4ade80', 'Pop-up alerts are ON. You will be warned before your units run out, even with the app closed.'); });
     }).catch(function (e) { say('#f87171', (e && e.message) || 'Could not turn on pop-up alerts.'); });
   }
   function pushDisable() {
@@ -591,45 +562,6 @@ react/cjs/react-jsx-runtime.production.js:
     }).then(function () { store('pn_push_on', '0'); showPushState(); say('#94a3b8', 'Pop-up alerts are off.'); })
       .catch(function () { store('pn_push_on', '0'); showPushState(); });
   }
-  // ---- Android app: alerts scheduled on the phone, plus Firebase for messages ----
-  var cap = window.Capacitor;
-  if (cap && cap.isNativePlatform && cap.isNativePlatform()) {
-    var LN = cap.Plugins.LocalNotifications, FCM = cap.Plugins.PushNotifications;
-    var note = function (id, title, body, at) { return { id: id, title: title, body: body, channelId: 'pn-alerts', schedule: { at: new Date(at), allowWhileIdle: true } }; };
-    pushSync = function () {
-      if (read('pn_push_on') !== '1') return Promise.resolve();
-      var st = getState();
-      if (!st) return LN.cancel({ notifications: [{ id: 1 }, { id: 2 }] }).catch(function () {});
-      var list = [], low = alertTime(st, LOW), crit = alertTime(st, CRIT), soon = Date.now() + 60000;
-      if (low > soon) list.push(note(1, 'PowerNest: Low KPLC Units', 'About ' + LOW + ' units left. Top up soon.', low));
-      if (crit > soon) list.push(note(2, 'PowerNest: Units almost finished!', 'About ' + CRIT + ' units left. Top up now.', crit));
-      return list.length ? LN.schedule({ notifications: list }).catch(function () {}) : Promise.resolve();
-    };
-    pushEnable = function () {
-      LN.requestPermissions().then(function (r) {
-        if (r.display !== 'granted') throw new Error('Allow notifications for PowerNest in your phone settings.');
-        return LN.createChannel({ id: 'pn-alerts', name: 'Unit alerts', importance: 5 });
-      }).then(function () {
-        store('pn_push_on', '1'); showPushState();
-        if (FCM) FCM.requestPermissions().then(function () { return FCM.register(); }).catch(function () {});
-        return pushSync();
-      }).then(function () { say('#4ade80', 'Alerts are ON. You will be alerted at about ' + LOW + ' and ' + CRIT + ' units, even with the app closed.'); })
-        .catch(function (e) { say('#f87171', (e && e.message) || 'Could not turn on alerts.'); });
-    };
-    pushDisable = function () {
-      LN.cancel({ notifications: [{ id: 1 }, { id: 2 }] }).catch(function () {});
-      store('pn_push_on', '0'); showPushState(); say('#94a3b8', 'Alerts are off.');
-    };
-    pushTest.addEventListener('click', function (e) {
-      e.stopImmediatePropagation();
-      if (read('pn_push_on') !== '1') { say('#facc15', 'Turn on pop-up alerts first.'); return; }
-      LN.schedule({ notifications: [note(3, 'PowerNest test', 'Alerts are working.', Date.now() + 10000)] })
-        .then(function () { say('#4ade80', 'Test set. Close the app now; it should pop up in about 10 seconds.'); });
-    });
-    if (read('pn_push_on') === '1') { if (FCM) FCM.register().catch(function () {}); setTimeout(pushSync, 4000); setInterval(pushSync, 60000); }
-    document.addEventListener('visibilitychange', function () { if (document.hidden) pushSync(); });
-  }
-
   pushBtn.addEventListener('click', function () { if (read('pn_push_on') === '1') pushDisable(); else pushEnable(); });
   pushTest.addEventListener('click', function () {
     if (read('pn_push_on') !== '1') { say('#facc15', 'Turn on pop-up alerts first.'); return; }
