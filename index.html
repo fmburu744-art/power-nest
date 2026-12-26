@@ -484,6 +484,35 @@ react/cjs/react-jsx-runtime.production.js:
     s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
     var r = atob(s), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a;
   }
+  // Inside the installed Android app, use the phone's own scheduled notifications
+  var LN = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? window.Capacitor.Plugins.LocalNotifications : null;
+  function nativeNote(id, title, body, at) {
+    return { id: id, channelId: 'pn-alerts', title: title, body: body, smallIcon: 'ic_stat_pn', iconColor: '#EAB308', schedule: { at: new Date(at), allowWhileIdle: true } };
+  }
+  var nativeQueue = Promise.resolve();
+  if (LN) LN.createChannel({ id: 'pn-alerts', name: 'Token alerts', importance: 5, visibility: 1, vibration: true }).catch(function () {});
+  function nativeSync() {
+    nativeQueue = nativeQueue.catch(function () {}).then(function () {
+      var st = getState(), list = [], drop = [], soon = Date.now() + 60000;
+      // a level that is due now is left alone, so an open app never cancels its own alert
+      [[1, lowLevel, 'PowerNest: units running low', 'Plan your next token top-up.'],
+       [2, critLevel, 'PowerNest: units almost finished', 'Top up now to avoid a blackout.']].forEach(function (a) {
+        var at = alertTime(st, a[1]());
+        if (!at) drop.push({ id: a[0] });
+        else if (at > soon) list.push(nativeNote(a[0], a[2], a[3], at));
+      });
+      return (drop.length ? LN.cancel({ notifications: drop }) : Promise.resolve()).then(function () {
+        if (list.length) return LN.schedule({ notifications: list });
+      });
+    });
+    return nativeQueue;
+  }
+  function nativeAllow() {
+    return LN.requestPermissions().then(function (p) {
+      if (p.display !== 'granted') throw new Error('Allow notifications for PowerNest in phone Settings.');
+    });
+  }
+  function nativeFail(e) { say('#f87171', (e && e.message) || 'Notifications did not work.'); }
   function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
   function pushReg() { return navigator.serviceWorker.getRegistration('./push-scope/'); }
   function waitActive(reg) {
@@ -523,6 +552,7 @@ react/cjs/react-jsx-runtime.production.js:
       .then(function (r) { return r.json(); });
   }
   function pushSync(force, alerted) {
+    if (LN) return read('pn_push_on') === '1' && !alerted ? nativeSync().catch(nativeFail) : Promise.resolve();
     if (read('pn_push_on') !== '1' || !pushUrl() || !pushSupported()) return Promise.resolve();
     return pushReg().then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; }).then(function (sub) {
       if (!sub) return;
@@ -536,6 +566,11 @@ react/cjs/react-jsx-runtime.production.js:
     }).catch(function () {});
   }
   function pushEnable() {
+    if (LN) {
+      nativeAllow().then(function () { store('pn_push_on', '1'); showPushState(); return nativeSync(); })
+        .then(function () { say('#4ade80', 'Pop-up alerts are ON, even with the app closed.'); }).catch(nativeFail);
+      return;
+    }
     if (location.protocol === 'file:') { say('#facc15', 'You opened the downloaded file. Pop-up alerts only work on the website: open fmburu744-art.github.io/power-nest in Chrome, then turn them on there.'); return; }
     if (!pushSupported()) { say('#facc15', 'This browser cannot do pop-up alerts. On iPhone, add PowerNest to the Home Screen first.'); return; }
     if (!pushUrl()) { say('#facc15', 'Pop-up alerts are not set up yet.'); return; }
@@ -557,6 +592,12 @@ react/cjs/react-jsx-runtime.production.js:
     }).catch(function (e) { say('#f87171', (e && e.message) || 'Could not turn on pop-up alerts.'); });
   }
   function pushDisable() {
+    if (LN) {
+      store('pn_push_on', '0'); showPushState();
+      nativeQueue = nativeQueue.catch(function () {}).then(function () { return LN.cancel({ notifications: [{ id: 1 }, { id: 2 }] }); });
+      say('#94a3b8', 'Pop-up alerts are off.');
+      return;
+    }
     pushReg().then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; }).then(function (sub) {
       if (sub) { var ep = sub.endpoint; return sub.unsubscribe().then(function () { return pushUrl() ? pushPost('/unsub', { endpoint: ep }, {}).catch(function () {}) : null; }); }
     }).then(function () { store('pn_push_on', '0'); showPushState(); say('#94a3b8', 'Pop-up alerts are off.'); })
@@ -566,6 +607,11 @@ react/cjs/react-jsx-runtime.production.js:
   pushTest.addEventListener('click', function () {
     if (read('pn_push_on') !== '1') { say('#facc15', 'Turn on pop-up alerts first.'); return; }
     say('#38bdf8', 'Sending test pop-up...');
+    if (LN) {
+      nativeAllow().then(function () { return LN.schedule({ notifications: [nativeNote(99, 'PowerNest test', 'Alerts are working.', Date.now() + 10000)] }); })
+        .then(function () { say('#4ade80', 'Test set. Close the app; a pop-up should appear in about 10 seconds.'); }).catch(nativeFail);
+      return;
+    }
     pushReg().then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; }).then(function (sub) {
       if (!sub) throw new Error('Not subscribed. Turn pop-up alerts off and on again.');
       return pushPost('/test', sub, {});
@@ -573,7 +619,10 @@ react/cjs/react-jsx-runtime.production.js:
       .catch(function (e) { say('#f87171', (e && e.message) || 'Test failed.'); });
   });
   // keep the server's alert time fresh while the app is open
-  if (pushSupported() && read('pn_push_on') === '1') {
+  if (LN && read('pn_push_on') === '1') {
+    setTimeout(function () { pushSync(false); }, 4000);
+    setInterval(function () { pushSync(false); }, 10 * 60000);
+  } else if (!LN && pushSupported() && read('pn_push_on') === '1') {
     pushReg().then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; }).then(function (sub) {
       if (!sub) { store('pn_push_on', '0'); showPushState(); }
     }).catch(function () {});
@@ -582,6 +631,7 @@ react/cjs/react-jsx-runtime.production.js:
   }
 
   document.getElementById('pn-test-bell').addEventListener('click', function () {
+    if (LN) { if (read('pn_push_on') === '1') pushTest.click(); else pushEnable(); return; }
     if (!('Notification' in window)) { say('#facc15', 'This browser has no notifications.'); return; }
     Notification.requestPermission().then(function (perm) {
       if (perm === 'granted') {
