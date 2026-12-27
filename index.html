@@ -687,6 +687,16 @@ function choose(){
   btn("I am an electrician",function(){pick("electrician")},w,true);
   if(admin)btn("Review applications",review,w,true);
 }
+function locate(ok,no){
+  if(!navigator.geolocation)return no();
+  navigator.geolocation.getCurrentPosition(function(p){ok({lat:+p.coords.latitude.toFixed(3),lng:+p.coords.longitude.toFixed(3)})},no,{enableHighAccuracy:true,timeout:20000,maximumAge:60000});
+}
+function num(d,k){var v=d&&d.fields&&d.fields[k];return v?Number(v.doubleValue!==undefined?v.doubleValue:v.integerValue):null}
+function km(a,d){
+  var la=num(d,"lat"),ln=num(d,"lng");if(la===null||ln===null)return Infinity;
+  var r=Math.PI/180,x=Math.sin((la-a.lat)*r/2),y=Math.sin((ln-a.lng)*r/2);
+  return 12742*Math.asin(Math.sqrt(x*x+Math.cos(a.lat*r)*Math.cos(la*r)*y*y));
+}
 function card(d,w){
   var c=el("div","c","",w),r=el("div","row","",c),name=str(d,"name");
   if(str(d,"photo"))el("img","av","",r).src=str(d,"photo");else el("div","av ini",name.charAt(0).toUpperCase(),r);
@@ -702,18 +712,28 @@ function list(){
   var w=screen("Verified electricians"),wait=el("p","m","Loading...",w);
   Promise.all([query(true),api("/users/"+me.uid)]).then(function(res){
     var docs=res[0],mine=str(res[1],"area");wait.remove();
-    el("label","","Your area",w);var pick=areaPicker(mine,w),out=el("div","","",w);
+    var here=null,go=btn("Find nearest to me",function(){
+      go.textContent="Finding you...";
+      locate(function(a){here=a;go.textContent="Update my location";note.textContent="Sorted by distance from you.";show()},
+        function(){go.textContent="Find nearest to me";note.textContent="Could not get your location. Turn on Location and allow it, or pick your area."});
+    },w),note=el("p","m","",w);
+    el("label","","Or pick your area",w);var pick=areaPicker(mine,w),out=el("div","","",w);
     function show(){
       out.textContent="";
       var near=function(d){return pick.value&&str(d,"area")===pick.value?1:0};
       if(!docs.length)el("p","m","No verified electricians yet. Check back soon.",out);
-      else if(pick.value&&!docs.some(near))el("p","m","None in "+pick.value+" yet. Here are others in Nairobi.",out);
-      docs.slice().sort(function(x,y){return near(y)-near(x)}).forEach(function(d){
-        var c=card(d,out);if(near(d)){c.classList.add("near");el("span","tag nr","Near you",c.querySelector(".nm").parentNode)}
+      else if(!here&&pick.value&&!docs.some(near))el("p","m","None in "+pick.value+" yet. Here are others in Nairobi.",out);
+      docs.slice().sort(function(x,y){
+        if(here){var a=km(here,x),b=km(here,y);if(a!==b)return a<b?-1:1}
+        return near(y)-near(x);
+      }).forEach(function(d){
+        var c=card(d,out),dist=here?km(here,d):Infinity;
+        var label=dist<Infinity?(dist<1?"Under 1 km away":dist.toFixed(1)+" km away"):near(d)?"Near you":"";
+        if(label){if(dist<=3||near(d)&&dist===Infinity)c.classList.add("near");el("span","tag nr",label,c.querySelector(".nm").parentNode)}
         var a=el("a","b","Call "+str(d,"phone"),c);a.href="tel:"+str(d,"phone").replace(/[^0-9+]/g,"");
       });
     }
-    pick.onchange=function(){show();patch("/users/"+me.uid,{area:{stringValue:pick.value}}).catch(fail)};
+    pick.onchange=function(){here=null;note.textContent="";go.textContent="Find nearest to me";show();patch("/users/"+me.uid,{area:{stringValue:pick.value}}).catch(fail)};
     show();footer(w);
   }).catch(fail);
 }
@@ -732,6 +752,13 @@ function profile(){
     var shot=el("img","doc","",cc);if(cert)shot.src=cert;else shot.hidden=true;
     if(ok&&!cert)cc.hidden=true;
     if(!ok)picker(1000,function(u){newCert=u;shot.src=u;shot.hidden=false},cc);
+    var loc=null,lc=el("div","c","",w);el("div","","Work location",lc).style.fontWeight="700";
+    var ls=el("div","m",num(d,"lat")!==null?"Saved. Customers can see how far you are.":"Stand where you usually work from, then tap below.",lc);
+    btn("Use my current location",function(){
+      ls.textContent="Finding you...";
+      locate(function(a){loc=a;ls.textContent="Found. Now tap the save button below."},
+        function(){ls.textContent="Could not get your location. Turn on Location and allow it, then try again."});
+    },lc,true);
     var msg;
     btn(d?"Save changes":"Submit for review",function(){
       var v=[name,phone,area,years,skills].map(function(i){return i.value.trim()});
@@ -740,6 +767,7 @@ function profile(){
       if(!ok&&!cert&&!newCert)return msg.textContent="Add a photo of your certificate.";
       msg.textContent="Saving...";
       var f={};["name","phone","area","years","skills"].forEach(function(k,n){f[k]={stringValue:v[n]}});f.photo={stringValue:photo};
+      if(loc){f.lat={doubleValue:loc.lat};f.lng={doubleValue:loc.lng}}
       if(!d)f.verified={booleanValue:false};
       (newCert?patch("/certificates/"+me.uid,{image:{stringValue:newCert}}):Promise.resolve())
       .then(function(){return patch("/electricians/"+me.uid,f)}).then(profile).catch(function(){msg.textContent="Could not save. Try again."});
