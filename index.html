@@ -656,7 +656,7 @@ var ROOT="https://firestore.googleapis.com/v1/projects/powernest-f2fee/databases
 var box,token,me,admin;
 var AREAS="CBD,Dagoretti,Donholm,Eastleigh,Embakasi,Kahawa,Kangemi,Karen,Kasarani,Kawangware,Kayole,Kibera,Kilimani,Kileleshwa,Komarock,Lang'ata,Lavington,Mathare,Pipeline,Roysambu,Ruaraka,Ngong Road,South B,South C,Umoja,Westlands,Zimmerman,Other".split(",");
 function areaPicker(value,to){var s=el("select","","",to);s.style.cssText="box-sizing:border-box;width:100%;padding:13px;border-radius:12px;border:1px solid #26324a;background:#0a101d;color:#fff;font-size:16px";[""].concat(AREAS).forEach(function(a){var o=el("option","",a||"Choose your area",s);o.value=a});s.value=AREAS.indexOf(value)>-1?value:"";return s}
-var CSS="#bea{position:fixed;inset:0;z-index:99999;overflow:auto;background:radial-gradient(ellipse at top,#0d1426,#070b14 60%);color:#fff;font-family:system-ui,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 18px) 18px 32px}#bea .w{max-width:420px;margin:0 auto}#bea h2{margin:8px 0 14px;font-size:24px}#bea .c{background:#0e1523;border:1px solid #1c2638;border-radius:18px;padding:16px;margin:12px 0}#bea label{display:block;font-size:12px;color:#8b94a7;margin:12px 0 5px}#bea input{box-sizing:border-box;width:100%;padding:13px;border-radius:12px;border:1px solid #26324a;background:#0a101d;color:#fff;font-size:16px}#bea .b{display:block;box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border-radius:14px;border:1px solid #d4af37;background:#d4af37;color:#070b14;font-weight:700;font-size:16px;text-align:center;text-decoration:none}#bea .o{background:transparent;color:#d4af37}#bea .m{color:#9ca3af;font-size:14px;margin:6px 0}#bea .av{width:92px;height:92px;border-radius:50%;object-fit:cover;background:#111a2e;border:2px solid #d4af37;display:block;margin:0 auto}#bea .doc{width:100%;border-radius:12px;margin-top:8px}#bea .tag{display:inline-block;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700}#bea .row{display:flex;gap:12px;align-items:center}#bea .row .av{width:56px;height:56px;margin:0;flex:none}";
+var CSS="#bea{position:fixed;inset:0;z-index:99999;overflow:auto;background:radial-gradient(ellipse at top,#0d1426,#070b14 60%);color:#fff;font-family:system-ui,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 18px) 18px 32px}#bea .w{max-width:420px;margin:0 auto}#bea h2{margin:8px 0 14px;font-size:24px}#bea .c{background:#0e1523;border:1px solid #1c2638;border-radius:18px;padding:16px;margin:12px 0}#bea label{display:block;font-size:12px;color:#8b94a7;margin:12px 0 5px}#bea input{box-sizing:border-box;width:100%;padding:13px;border-radius:12px;border:1px solid #26324a;background:#0a101d;color:#fff;font-size:16px}#bea .b{display:block;box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border-radius:14px;border:1px solid #d4af37;background:#d4af37;color:#070b14;font-weight:700;font-size:16px;text-align:center;text-decoration:none}#bea .o{background:transparent;color:#d4af37}#bea .m{color:#9ca3af;font-size:14px;margin:6px 0}#bea .av{width:92px;height:92px;border-radius:50%;object-fit:cover;background:#111a2e;border:2px solid #d4af37;display:block;margin:0 auto}#bea .doc{width:100%;border-radius:12px;margin-top:8px}#bea .tag{display:inline-block;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700}#bea .row{display:flex;gap:12px;align-items:center}#bea .row .av{width:56px;height:56px;margin:0;flex:none}#bea h2{font-size:28px;letter-spacing:-.02em;margin:14px 0 18px}#bea .c{background:linear-gradient(165deg,#131c30,#0c1220);border-color:#232f47;border-radius:20px;padding:16px}#bea .c.near{border-color:#d4af37;box-shadow:0 8px 28px rgba(212,175,55,.14)}#bea .row{gap:14px}#bea .row .av{width:72px;height:72px;border-radius:18px}#bea .ini{display:flex;align-items:center;justify-content:center;color:#d4af37;font-size:28px;font-weight:800}#bea .nm{font-weight:800;font-size:19px;line-height:1.25;overflow-wrap:anywhere}#bea .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}#bea .chip{padding:5px 11px;border-radius:99px;background:#1a2439;color:#cbd5e1;font-size:13px}#bea .ok{display:inline-block;margin-top:6px;margin-right:6px;background:#123524;color:#4ade80}#bea .nr{display:inline-block;margin-top:6px;background:#d4af37;color:#070b14}#bea .b{min-height:50px}#bea .c .b{margin-top:14px}";
 function el(tag,cls,text,to){var e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;if(to)to.appendChild(e);return e}
 function btn(t,f,to,alt){var b=el("button",alt?"b o":"b",t,to);b.onclick=f;return b}
 function screen(title){box.textContent="";var w=el("div","w","",box);var back=el("button","","\u2190 Back",w);back.style.cssText="background:none;border:0;color:#9ca3af;font-size:15px;padding:0";back.onclick=function(){box.remove()};el("h2","",title,w);return w}
@@ -688,10 +688,14 @@ function choose(){
   if(admin)btn("Review applications",review,w,true);
 }
 function card(d,w){
-  var c=el("div","c","",w),r=el("div","row","",c),img=el("img","av","",r);if(str(d,"photo"))img.src=str(d,"photo");
-  var t=el("div","","",r);el("div","",str(d,"name")+(isOk(d)?" \u2713":""),t).style.cssText="font-weight:700;font-size:17px";
-  el("div","m",[str(d,"area"),str(d,"years")&&str(d,"years")+" yrs"].filter(Boolean).join(" \u00b7 "),t);
-  if(str(d,"skills"))el("div","m",str(d,"skills"),c);
+  var c=el("div","c","",w),r=el("div","row","",c),name=str(d,"name");
+  if(str(d,"photo"))el("img","av","",r).src=str(d,"photo");else el("div","av ini",name.charAt(0).toUpperCase(),r);
+  var t=el("div","","",r);el("div","nm",name,t);
+  if(isOk(d))el("span","tag ok","\u2713 Verified",t);
+  var sub=[str(d,"area"),str(d,"years")&&str(d,"years")+(str(d,"years")==="1"?" year":" years")].filter(Boolean).join(", ");
+  el("div","m",sub,t);
+  var list=str(d,"skills").split(",").map(function(x){return x.trim()}).filter(Boolean);
+  if(list.length){var ch=el("div","chips","",c);list.forEach(function(x){el("span","chip",x,ch)})}
   return c;
 }
 function list(){
@@ -705,7 +709,7 @@ function list(){
       if(!docs.length)el("p","m","No verified electricians yet. Check back soon.",out);
       else if(pick.value&&!docs.some(near))el("p","m","None in "+pick.value+" yet. Here are others in Nairobi.",out);
       docs.slice().sort(function(x,y){return near(y)-near(x)}).forEach(function(d){
-        var c=card(d,out);if(near(d))el("div","m","\uD83D\uDCCD Near you",c).style.color="#4ade80";
+        var c=card(d,out);if(near(d)){c.classList.add("near");el("span","tag nr","Near you",c.querySelector(".nm").parentNode)}
         var a=el("a","b","Call "+str(d,"phone"),c);a.href="tel:"+str(d,"phone").replace(/[^0-9+]/g,"");
       });
     }
