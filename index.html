@@ -654,6 +654,8 @@ react/cjs/react-jsx-runtime.production.js:
 (function(){
 var ROOT="https://firestore.googleapis.com/v1/projects/powernest-f2fee/databases/(default)/documents",ADMIN="fmburu744@gmail.com";
 var box,token,me,admin;
+var AREAS="CBD,Dagoretti,Donholm,Eastleigh,Embakasi,Kahawa,Kangemi,Karen,Kasarani,Kawangware,Kayole,Kibera,Kilimani,Kileleshwa,Komarock,Lang'ata,Lavington,Mathare,Pipeline,Roysambu,Ruaraka,Ngong Road,South B,South C,Umoja,Westlands,Zimmerman,Other".split(",");
+function areaPicker(value,to){var s=el("select","","",to);s.style.cssText="box-sizing:border-box;width:100%;padding:13px;border-radius:12px;border:1px solid #26324a;background:#0a101d;color:#fff;font-size:16px";[""].concat(AREAS).forEach(function(a){var o=el("option","",a||"Choose your area",s);o.value=a});s.value=AREAS.indexOf(value)>-1?value:"";return s}
 var CSS="#bea{position:fixed;inset:0;z-index:99999;overflow:auto;background:radial-gradient(ellipse at top,#0d1426,#070b14 60%);color:#fff;font-family:system-ui,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 18px) 18px 32px}#bea .w{max-width:420px;margin:0 auto}#bea h2{margin:8px 0 14px;font-size:24px}#bea .c{background:#0e1523;border:1px solid #1c2638;border-radius:18px;padding:16px;margin:12px 0}#bea label{display:block;font-size:12px;color:#8b94a7;margin:12px 0 5px}#bea input{box-sizing:border-box;width:100%;padding:13px;border-radius:12px;border:1px solid #26324a;background:#0a101d;color:#fff;font-size:16px}#bea .b{display:block;box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border-radius:14px;border:1px solid #d4af37;background:#d4af37;color:#070b14;font-weight:700;font-size:16px;text-align:center;text-decoration:none}#bea .o{background:transparent;color:#d4af37}#bea .m{color:#9ca3af;font-size:14px;margin:6px 0}#bea .av{width:92px;height:92px;border-radius:50%;object-fit:cover;background:#111a2e;border:2px solid #d4af37;display:block;margin:0 auto}#bea .doc{width:100%;border-radius:12px;margin-top:8px}#bea .tag{display:inline-block;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700}#bea .row{display:flex;gap:12px;align-items:center}#bea .row .av{width:56px;height:56px;margin:0;flex:none}";
 function el(tag,cls,text,to){var e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;if(to)to.appendChild(e);return e}
 function btn(t,f,to,alt){var b=el("button",alt?"b o":"b",t,to);b.onclick=f;return b}
@@ -694,10 +696,21 @@ function card(d,w){
 }
 function list(){
   var w=screen("Verified electricians"),wait=el("p","m","Loading...",w);
-  query(true).then(function(docs){
-    wait.remove();if(!docs.length)el("p","m","No verified electricians yet. Check back soon.",w);
-    docs.forEach(function(d){var a=el("a","b","Call "+str(d,"phone"),card(d,w));a.href="tel:"+str(d,"phone").replace(/[^0-9+]/g,"")});
-    footer(w);
+  Promise.all([query(true),api("/users/"+me.uid)]).then(function(res){
+    var docs=res[0],mine=str(res[1],"area");wait.remove();
+    el("label","","Your area",w);var pick=areaPicker(mine,w),out=el("div","","",w);
+    function show(){
+      out.textContent="";
+      var near=function(d){return pick.value&&str(d,"area")===pick.value?1:0};
+      if(!docs.length)el("p","m","No verified electricians yet. Check back soon.",out);
+      else if(pick.value&&!docs.some(near))el("p","m","None in "+pick.value+" yet. Here are others in Nairobi.",out);
+      docs.slice().sort(function(x,y){return near(y)-near(x)}).forEach(function(d){
+        var c=card(d,out);if(near(d))el("div","m","\uD83D\uDCCD Near you",c).style.color="#4ade80";
+        var a=el("a","b","Call "+str(d,"phone"),c);a.href="tel:"+str(d,"phone").replace(/[^0-9+]/g,"");
+      });
+    }
+    pick.onchange=function(){show();patch("/users/"+me.uid,{area:{stringValue:pick.value}}).catch(fail)};
+    show();footer(w);
   }).catch(fail);
 }
 function profile(){
@@ -709,7 +722,7 @@ function profile(){
     var c=el("div","c","",w),av=el("img","av","",c);if(photo)av.src=photo;
     el("label","","Profile photo",c);picker(320,function(u){photo=u;av.src=u},c);
     function field(k,l,type){el("label","",l,c);var i=el("input","","",c);i.type=type||"text";i.value=str(d,k)||(k==="name"?me.name:"");return i}
-    var name=field("name","Full name (as on your ID)"),phone=field("phone","Phone number","tel"),area=field("area","Area"),years=field("years","Years of experience","number"),skills=field("skills","Skills, e.g. wiring, solar, repairs");
+    var name=field("name","Full name (as on your ID)"),phone=field("phone","Phone number","tel"),area=(el("label","","Area",c),areaPicker(str(d,"area"),c)),years=field("years","Years of experience","number"),skills=field("skills","Skills, e.g. wiring, solar, repairs");
     name.disabled=phone.disabled=ok;
     var cc=el("div","c","",w);el("div","","Certificate",cc).style.fontWeight="700";el("div","m","Only you and BEA can see this.",cc);
     var shot=el("img","doc","",cc);if(cert)shot.src=cert;else shot.hidden=true;
