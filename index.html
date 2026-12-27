@@ -679,13 +679,13 @@ window.pnElectricians=function(){
   .then(function(j){token=j.id_token;var p=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));admin=p.email===ADMIN;return api("/users/"+me.uid)})
   .then(function(d){var r=str(d,"role");r==="customer"?list():r==="electrician"?profile():choose()}).catch(fail);
 };
-function footer(w){btn("Change role",choose,w,true);if(admin){btn("Review applications",review,w,true);btn("All requests",allRequests,w,true)}}
+function footer(w){btn("Change role",choose,w,true);if(admin){btn("Review applications",review,w,true);btn("All requests",allRequests,w,true);btn("Money",money,w,true)}}
 function choose(){
   var w=screen("How can we help?");
   function pick(role){patch("/users/"+me.uid,{role:{stringValue:role},name:{stringValue:me.name}}).then(function(){role==="customer"?list():profile()}).catch(fail)}
   btn("I need an electrician",function(){pick("customer")},w);
   btn("I am an electrician",function(){pick("electrician")},w,true);
-  if(admin){btn("Review applications",review,w,true);btn("All requests",allRequests,w,true)}
+  if(admin){btn("Review applications",review,w,true);btn("All requests",allRequests,w,true);btn("Money",money,w,true)}
 }
 function locate(ok,no){
   if(!navigator.geolocation)return no();
@@ -762,9 +762,13 @@ function inbox(){
         }
         if(view!=="declined"){var a=el("a","b o","Call "+phone,c);a.href="tel:"+phone.replace(/[^0-9+]/g,"")}
         if(str(d,"status")==="accepted"){
-          var note2,arm=btn("Job done",function(){
-            if(arm.textContent==="Job done")return arm.textContent="Tap again to confirm";
-            patch(path(d),{status:{stringValue:"done"}}).then(function(){d.fields.status={stringValue:"done"};show()}).catch(function(){note2.textContent="Could not save. Try again."});
+          el("label","","Amount the customer paid (KSh)",c);var amt=el("input","","",c);amt.type="number";amt.inputMode="numeric";
+          var note2,sure=0,arm=btn("Job done",function(){
+            var v=Math.round(Number(amt.value));
+            if(!(v>0&&v<=1000000))return note2.textContent="Enter the amount in shillings.";
+            if(sure!==v){sure=v;arm.textContent="Tap again to confirm";return note2.textContent="BEA fee: "+ksh(fee(v,RATE))+". You keep "+ksh(v-fee(v,RATE))+"."}
+            var f={status:{stringValue:"done"},amount:{integerValue:String(v)},rate:{integerValue:String(RATE)}};
+            patch(path(d),f).then(function(){Object.assign(d.fields,f);show()}).catch(function(){note2.textContent="Could not save. Try again."});
           },c);
           note2=el("div","m","",c);
         }
@@ -787,6 +791,15 @@ function sent(){
     wait.remove();if(!docs.length)el("p","m","You have not sent any requests yet.",w);
     docs.forEach(function(d){
       var c=ticket(d,str(d,"toName")||"Electrician",w);
+      var paid=num(d,"amount");
+      if(paid){
+        el("div","","Electrician recorded "+ksh(paid),c).style.marginTop="10px";
+        if(str(d,"confirm"))el("div","m",str(d,"confirm")==="yes"?"You confirmed this amount.":"You disputed this amount. BEA will see it.",c);
+        else if(str(d,"to")!==me.uid){
+          var say=function(v){return function(){patch("/requests/"+d.name.split("/").pop(),{confirm:{stringValue:v}}).then(sent).catch(function(){err.textContent="Could not save. Try again."})}};
+          btn("Yes, I paid that",say("yes"),c);btn("No, that is wrong",say("no"),c,true);var err=el("div","m","",c);
+        }
+      }
       if(str(d,"status")==="done"&&str(d,"to")!==me.uid)btn("Rate this job",function(){rate(d)},c);
     });
     btn("Refresh",sent,w,true);btn("Back to electricians",list,w,true);
@@ -831,6 +844,56 @@ function allRequests(){
       el("div","m","Customer phone: "+str(d,"phone"),c);
     });
     btn("Refresh",allRequests,w,true);
+  }).catch(fail);
+}
+var RATE=15;
+function ksh(n){return "KSh "+n.toLocaleString("en-KE")}
+function fee(amount,rate){return Math.round(amount*rate/100)}
+function totals(jobs,pays){
+  var t={jobs:0,total:0,fees:0,paid:0,disputed:0};
+  jobs.forEach(function(d){var a=num(d,"amount");if(!a)return;t.jobs++;t.total+=a;t.fees+=fee(a,num(d,"rate"));if(str(d,"confirm")==="no")t.disputed++});
+  pays.forEach(function(p){t.paid+=num(p,"amount")});t.owed=t.fees-t.paid;return t;
+}
+function summary(t,w){
+  [["Jobs done",t.jobs],["Customers paid",ksh(t.total)],["BEA fees ("+RATE+"%)",ksh(t.fees)],["Fees already paid",ksh(t.paid)],["Still owed to BEA",ksh(t.owed)]].forEach(function(x){
+    var r=el("div","","",w);r.style.cssText="display:flex;justify-content:space-between;gap:12px;margin-top:8px";el("span","",x[0],r);el("b","",String(x[1]),r);
+  });
+  if(t.disputed)el("div","m",t.disputed+" amount(s) disputed by customers",w).style.color="#f87171";
+}
+function paymentsTo(){
+  return api(":runQuery","POST",{structuredQuery:{from:[{collectionId:"payments"}],where:{fieldFilter:{field:{fieldPath:"to"},op:"EQUAL",value:{stringValue:me.uid}}}}})
+  .then(function(r){return (r||[]).map(function(x){return x.document}).filter(Boolean)});
+}
+function earnings(){
+  var w=screen("My earnings"),wait=el("p","m","Loading...",w);
+  Promise.all([requests("to"),paymentsTo()]).then(function(res){
+    wait.remove();summary(totals(res[0],res[1]),el("div","c","",w));
+    res[0].forEach(function(d){
+      var a=num(d,"amount");if(!a)return;
+      var c=ticket(d,str(d,"name"),w);el("div","",ksh(a)+", BEA fee "+ksh(fee(a,num(d,"rate"))),c);
+      if(str(d,"confirm"))el("div","m",str(d,"confirm")==="yes"?"Customer confirmed":"Customer disputed",c);
+    });
+    btn("My profile",profile,w,true);
+  }).catch(fail);
+}
+function money(){
+  var w=screen("Money"),wait=el("p","m","Loading...",w);
+  Promise.all([everything("requests"),everything("payments"),everything("electricians")]).then(function(res){
+    wait.remove();summary(totals(res[0],res[1]),el("div","c","",w));
+    res[2].forEach(function(e){
+      var id=e.name.split("/").pop(),of=function(d){return str(d,"to")===id},t=totals(res[0].filter(of),res[1].filter(of));
+      if(!t.jobs&&!t.paid)return;
+      var c=el("div","c","",w);el("div","nm",str(e,"name"),c);el("div","m",str(e,"phone"),c);summary(t,c);
+      if(t.owed>0){
+        var msg,sure,b=btn("Mark "+ksh(t.owed)+" as paid",function(){
+          if(!sure){sure=1;return b.textContent="Tap again: money received?"}
+          b.disabled=true;
+          api("/payments","POST",{fields:{to:{stringValue:id},amount:{integerValue:String(t.owed)}}}).then(money).catch(function(){b.disabled=false;msg.textContent="Could not save. Try again."});
+        },c);
+        msg=el("div","m","",c);
+      }
+    });
+    btn("Refresh",money,w,true);
   }).catch(fail);
 }
 function card(d,w){
@@ -886,7 +949,7 @@ function profile(){
   Promise.all([api("/electricians/"+me.uid),api("/certificates/"+me.uid)]).then(function(res){
     var d=res[0],ok=isOk(d),photo=str(d,"photo"),cert=str(res[1],"image"),newCert="";
     wait.remove();
-    var box1=btn("Requests",inbox,w);
+    var box1=btn("Requests",inbox,w);btn("My earnings",earnings,w,true);
     requests("to").then(function(r){var n=r.filter(function(x){return str(x,"status")==="pending"&&!seen(x)}).length;if(n)box1.textContent="Requests ("+n+" unread)"}).catch(function(){});
     var tag=el("span","tag",ok?"\u2713 Verified":d?"Pending review":"Not submitted",w);tag.style.cssText=ok?"background:#123524;color:#4ade80":"background:#2b2410;color:#d4af37";
     var c=el("div","c","",w),av=el("img","av","",c);if(photo)av.src=photo;
