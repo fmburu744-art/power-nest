@@ -713,7 +713,7 @@ function ask(d){
     var p=phone.value.trim(),n=note.value.trim();
     if(p.replace(/\D/g,"").length<9||!n)return msg.textContent="Add your phone number and what you need.";
     localStorage.setItem("pn_phone",p);b.disabled=true;msg.textContent="Sending...";
-    api("/requests","POST",{fields:{from:{stringValue:me.uid},to:{stringValue:to},name:{stringValue:me.name||"A customer"},phone:{stringValue:p},note:{stringValue:n},status:{stringValue:"pending"}}})
+    api("/requests","POST",{fields:{from:{stringValue:me.uid},to:{stringValue:to},toName:{stringValue:str(d,"name")},name:{stringValue:me.name||"A customer"},phone:{stringValue:p},note:{stringValue:n},status:{stringValue:"pending"}}})
     .then(function(r){
       var id=r.name.split("/").pop();
       return fetch(NOTIFY,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id:id})})
@@ -722,6 +722,63 @@ function ask(d){
     }).catch(function(){b.disabled=false;msg.textContent="Could not send. Try again."});
   },w);
   msg=el("p","m","",w);btn("Back to electricians",list,w,true);
+}
+function requests(key){
+  return api(":runQuery","POST",{structuredQuery:{from:[{collectionId:"requests"}],where:{fieldFilter:{field:{fieldPath:key},op:"EQUAL",value:{stringValue:me.uid}}}}})
+  .then(function(r){return (r||[]).map(function(x){return x.document}).filter(Boolean).sort(function(a,b){return b.createTime<a.createTime?-1:1})});
+}
+function seen(d){return !!(d.fields.seen&&d.fields.seen.booleanValue)}
+function ticket(d,title,w){
+  var c=el("div","c","",w),st=str(d,"status");
+  el("div","nm",title,c);
+  var tag=el("span","tag",st==="accepted"?"\u2713 Accepted":st==="declined"?"Declined":"Waiting",c);
+  tag.style.cssText="margin-top:8px;"+(st==="accepted"?"background:#123524;color:#4ade80":st==="declined"?"background:#3a1620;color:#f87171":"background:#2b2410;color:#d4af37");
+  el("div","",str(d,"note"),c).style.marginTop="10px";
+  el("div","m",new Date(d.createTime).toLocaleString("en-KE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),c);
+  return c;
+}
+function inbox(){
+  var w=screen("Requests"),wait=el("p","m","Loading...",w);
+  requests("to").then(function(docs){
+    wait.remove();
+    var tabs=el("div","","",w),out=el("div","","",w),view="pending",names={pending:"New",accepted:"Accepted",declined:"Declined"};
+    tabs.style.cssText="display:flex;gap:8px";
+    function path(d){return "/requests/"+d.name.split("/").pop()}
+    function show(){
+      tabs.textContent="";out.textContent="";
+      Object.keys(names).forEach(function(k){
+        var n=docs.filter(function(d){return str(d,"status")===k}).length;
+        btn(names[k]+" ("+n+")",function(){view=k;show()},tabs,view!==k).style.cssText="padding:10px 4px;font-size:14px";
+      });
+      var some=docs.filter(function(d){return str(d,"status")===view});
+      if(!some.length)el("p","m","Nothing here yet.",out);
+      some.forEach(function(d){
+        var c=ticket(d,str(d,"name"),out),phone=str(d,"phone");
+        if(view==="pending"&&!seen(d)){
+          el("span","tag nr","Unread",c).style.marginLeft="6px";
+          patch(path(d),{seen:{booleanValue:true}}).then(function(){d.fields.seen={booleanValue:true}}).catch(function(){});
+        }
+        if(view!=="declined"){var a=el("a","b o","Call "+phone,c);a.href="tel:"+phone.replace(/[^0-9+]/g,"")}
+        if(view==="pending"){
+          var msg;
+          var answer=function(st){return function(){
+            patch(path(d),{status:{stringValue:st}}).then(function(){d.fields.status={stringValue:st};show()}).catch(function(){msg.textContent="Could not save. Try again."});
+          }};
+          btn("Accept",answer("accepted"),c);btn("Decline",answer("declined"),c,true);
+          msg=el("div","m","",c);
+        }
+      });
+    }
+    show();btn("Refresh",inbox,w,true);btn("My profile",profile,w,true);
+  }).catch(fail);
+}
+function sent(){
+  var w=screen("My requests"),wait=el("p","m","Loading...",w);
+  requests("from").then(function(docs){
+    wait.remove();if(!docs.length)el("p","m","You have not sent any requests yet.",w);
+    docs.forEach(function(d){ticket(d,str(d,"toName")||"Electrician",w)});
+    btn("Refresh",sent,w,true);btn("Back to electricians",list,w,true);
+  }).catch(fail);
 }
 function card(d,w){
   var c=el("div","c","",w),r=el("div","row","",c),name=str(d,"name");
@@ -738,6 +795,7 @@ function list(){
   var w=screen("Verified electricians"),wait=el("p","m","Loading...",w);
   Promise.all([query(true),api("/users/"+me.uid)]).then(function(res){
     var docs=res[0],mine=str(res[1],"area");wait.remove();
+    btn("My requests",sent,w,true);
     var here=null,go=btn("Find nearest to me",function(){
       go.textContent="Finding you...";
       locate(function(a){here=a;go.textContent="Update my location";note.textContent="Sorted by distance from you.";show()},
@@ -770,6 +828,8 @@ function profile(){
   Promise.all([api("/electricians/"+me.uid),api("/certificates/"+me.uid)]).then(function(res){
     var d=res[0],ok=isOk(d),photo=str(d,"photo"),cert=str(res[1],"image"),newCert="";
     wait.remove();
+    var box1=btn("Requests",inbox,w);
+    requests("to").then(function(r){var n=r.filter(function(x){return str(x,"status")==="pending"&&!seen(x)}).length;if(n)box1.textContent="Requests ("+n+" unread)"}).catch(function(){});
     var tag=el("span","tag",ok?"\u2713 Verified":d?"Pending review":"Not submitted",w);tag.style.cssText=ok?"background:#123524;color:#4ade80":"background:#2b2410;color:#d4af37";
     var c=el("div","c","",w),av=el("img","av","",c);if(photo)av.src=photo;
     picker(320,function(u){photo=u;av.src=u},c);
