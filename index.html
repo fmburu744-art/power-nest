@@ -697,6 +697,32 @@ function km(a,d){
   var r=Math.PI/180,x=Math.sin((la-a.lat)*r/2),y=Math.sin((ln-a.lng)*r/2);
   return 12742*Math.asin(Math.sqrt(x*x+Math.cos(a.lat*r)*Math.cos(la*r)*y*y));
 }
+var NOTIFY="https://powernest-notify.fmburu744.workers.dev";
+function saveToken(){
+  var C=window.Capacitor,P=C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins.PushNotifications;
+  if(!P)return;
+  P.removeAllListeners().then(function(){
+    return P.addListener("registration",function(t){patch("/tokens/"+me.uid,{token:{stringValue:t.value}}).catch(function(){})});
+  }).then(function(){return P.requestPermissions()}).then(function(r){if(r.receive==="granted")return P.register()}).catch(function(){});
+}
+function ask(d){
+  var to=d.name.split("/").pop(),w=screen("Request "+str(d,"name"));
+  el("label","","Your phone number",w);var phone=el("input","","",w);phone.type="tel";phone.value=localStorage.getItem("pn_phone")||"";
+  el("label","","What do you need?",w);var note=el("input","","",w);note.maxLength=140;note.placeholder="e.g. Wiring problem in Kayole";
+  var msg,b=btn("Send request",function(){
+    var p=phone.value.trim(),n=note.value.trim();
+    if(p.replace(/\D/g,"").length<9||!n)return msg.textContent="Add your phone number and what you need.";
+    localStorage.setItem("pn_phone",p);b.disabled=true;msg.textContent="Sending...";
+    api("/requests","POST",{fields:{from:{stringValue:me.uid},to:{stringValue:to},name:{stringValue:me.name||"A customer"},phone:{stringValue:p},note:{stringValue:n},status:{stringValue:"pending"}}})
+    .then(function(r){
+      var id=r.name.split("/").pop();
+      return fetch(NOTIFY,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id:id})})
+        .then(function(x){return x.json()}).then(function(j){if(!j.sent)throw 0;msg.textContent="Sent. They have been notified."})
+        .catch(function(){msg.textContent="Request saved, but they were not notified. Please call them."});
+    }).catch(function(){b.disabled=false;msg.textContent="Could not send. Try again."});
+  },w);
+  msg=el("p","m","",w);btn("Back to electricians",list,w,true);
+}
 function card(d,w){
   var c=el("div","c","",w),r=el("div","row","",c),name=str(d,"name");
   if(str(d,"photo"))el("img","av","",r).src=str(d,"photo");else el("div","av ini",name.charAt(0).toUpperCase(),r);
@@ -730,7 +756,8 @@ function list(){
         var c=card(d,out),dist=here?km(here,d):Infinity;
         var label=dist<Infinity?(dist<1?"Under 1 km away":dist.toFixed(1)+" km away"):near(d)?"Near you":"";
         if(label){if(dist<=3||near(d)&&dist===Infinity)c.classList.add("near");el("span","tag nr",label,c.querySelector(".nm").parentNode)}
-        var a=el("a","b","Call "+str(d,"phone"),c);a.href="tel:"+str(d,"phone").replace(/[^0-9+]/g,"");
+        btn("Request",function(){ask(d)},c);
+        var a=el("a","b o","Call "+str(d,"phone"),c);a.href="tel:"+str(d,"phone").replace(/[^0-9+]/g,"");
       });
     }
     pick.onchange=function(){here=null;note.textContent="";go.textContent="Find nearest to me";show();patch("/users/"+me.uid,{area:{stringValue:pick.value}}).catch(fail)};
@@ -738,6 +765,7 @@ function list(){
   }).catch(fail);
 }
 function profile(){
+  saveToken();
   var w=screen("Electrician profile"),wait=el("p","m","Loading...",w);
   Promise.all([api("/electricians/"+me.uid),api("/certificates/"+me.uid)]).then(function(res){
     var d=res[0],ok=isOk(d),photo=str(d,"photo"),cert=str(res[1],"image"),newCert="";
