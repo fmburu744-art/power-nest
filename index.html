@@ -679,13 +679,13 @@ window.pnElectricians=function(){
   .then(function(j){token=j.id_token;var p=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));admin=p.email===ADMIN;return api("/users/"+me.uid)})
   .then(function(d){var r=str(d,"role");r==="customer"?list():r==="electrician"?profile():choose()}).catch(fail);
 };
-function footer(w){btn("Change role",choose,w,true);if(admin)btn("Review applications",review,w,true)}
+function footer(w){btn("Change role",choose,w,true);if(admin){btn("Review applications",review,w,true);btn("All requests",allRequests,w,true)}}
 function choose(){
   var w=screen("How can we help?");
   function pick(role){patch("/users/"+me.uid,{role:{stringValue:role},name:{stringValue:me.name}}).then(function(){role==="customer"?list():profile()}).catch(fail)}
   btn("I need an electrician",function(){pick("customer")},w);
   btn("I am an electrician",function(){pick("electrician")},w,true);
-  if(admin)btn("Review applications",review,w,true);
+  if(admin){btn("Review applications",review,w,true);btn("All requests",allRequests,w,true)}
 }
 function locate(ok,no){
   if(!navigator.geolocation)return no();
@@ -721,6 +721,7 @@ function ask(d){
         .catch(function(){msg.textContent="Request saved, but they were not notified. Please call them."});
     }).catch(function(){b.disabled=false;msg.textContent="Could not send. Try again."});
   },w);
+  el("p","m","Your name, number and request are shared with this electrician. BEA can also see them to run the service.",w);
   msg=el("p","m","",w);btn("Back to electricians",list,w,true);
 }
 function requests(key){
@@ -731,8 +732,8 @@ function seen(d){return !!(d.fields.seen&&d.fields.seen.booleanValue)}
 function ticket(d,title,w){
   var c=el("div","c","",w),st=str(d,"status");
   el("div","nm",title,c);
-  var tag=el("span","tag",st==="accepted"?"\u2713 Accepted":st==="declined"?"Declined":"Waiting",c);
-  tag.style.cssText="margin-top:8px;"+(st==="accepted"?"background:#123524;color:#4ade80":st==="declined"?"background:#3a1620;color:#f87171":"background:#2b2410;color:#d4af37");
+  var tag=el("span","tag",st==="done"?"\u2713 Job done":st==="accepted"?"\u2713 Accepted":st==="declined"?"Declined":"Waiting",c);
+  tag.style.cssText="margin-top:8px;"+(st==="accepted"||st==="done"?"background:#123524;color:#4ade80":st==="declined"?"background:#3a1620;color:#f87171":"background:#2b2410;color:#d4af37");
   el("div","",str(d,"note"),c).style.marginTop="10px";
   el("div","m",new Date(d.createTime).toLocaleString("en-KE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),c);
   return c;
@@ -743,14 +744,15 @@ function inbox(){
     wait.remove();
     var tabs=el("div","","",w),out=el("div","","",w),view="pending",names={pending:"New",accepted:"Accepted",declined:"Declined"};
     tabs.style.cssText="display:flex;gap:8px";
+    function tab(d){var st=str(d,"status");return st==="done"?"accepted":st}
     function path(d){return "/requests/"+d.name.split("/").pop()}
     function show(){
       tabs.textContent="";out.textContent="";
       Object.keys(names).forEach(function(k){
-        var n=docs.filter(function(d){return str(d,"status")===k}).length;
+        var n=docs.filter(function(d){return tab(d)===k}).length;
         btn(names[k]+" ("+n+")",function(){view=k;show()},tabs,view!==k).style.cssText="padding:10px 4px;font-size:14px";
       });
-      var some=docs.filter(function(d){return str(d,"status")===view});
+      var some=docs.filter(function(d){return tab(d)===view});
       if(!some.length)el("p","m","Nothing here yet.",out);
       some.forEach(function(d){
         var c=ticket(d,str(d,"name"),out),phone=str(d,"phone");
@@ -759,6 +761,13 @@ function inbox(){
           patch(path(d),{seen:{booleanValue:true}}).then(function(){d.fields.seen={booleanValue:true}}).catch(function(){});
         }
         if(view!=="declined"){var a=el("a","b o","Call "+phone,c);a.href="tel:"+phone.replace(/[^0-9+]/g,"")}
+        if(str(d,"status")==="accepted"){
+          var note2,arm=btn("Job done",function(){
+            if(arm.textContent==="Job done")return arm.textContent="Tap again to confirm";
+            patch(path(d),{status:{stringValue:"done"}}).then(function(){d.fields.status={stringValue:"done"};show()}).catch(function(){note2.textContent="Could not save. Try again."});
+          },c);
+          note2=el("div","m","",c);
+        }
         if(view==="pending"){
           var msg;
           var answer=function(st){return function(){
@@ -776,8 +785,52 @@ function sent(){
   var w=screen("My requests"),wait=el("p","m","Loading...",w);
   requests("from").then(function(docs){
     wait.remove();if(!docs.length)el("p","m","You have not sent any requests yet.",w);
-    docs.forEach(function(d){ticket(d,str(d,"toName")||"Electrician",w)});
+    docs.forEach(function(d){
+      var c=ticket(d,str(d,"toName")||"Electrician",w);
+      if(str(d,"status")==="done"&&str(d,"to")!==me.uid)btn("Rate this job",function(){rate(d)},c);
+    });
     btn("Refresh",sent,w,true);btn("Back to electricians",list,w,true);
+  }).catch(fail);
+}
+function stars(n){n=Math.round(n);return "\u2605\u2605\u2605\u2605\u2605".slice(0,n)+"\u2606\u2606\u2606\u2606\u2606".slice(0,5-n)}
+function everything(from){return api(":runQuery","POST",{structuredQuery:{from:[{collectionId:from}]}}).then(function(r){return (r||[]).map(function(x){return x.document}).filter(Boolean)})}
+function rate(d){
+  var to=str(d,"to"),path="/reviews/"+me.uid+"_"+to,w=screen("Rate "+(str(d,"toName")||"electrician")),wait=el("p","m","Loading...",w);
+  api(path).then(function(old){
+    wait.remove();var n=old?num(old,"stars"):0,row=el("div","","",w);row.style.cssText="display:flex;justify-content:space-between";
+    var all=[1,2,3,4,5].map(function(i){
+      var b=el("button","","",row);b.style.cssText="background:none;border:0;color:#d4af37;font-size:44px;padding:4px";b.setAttribute("aria-label",i+" stars");
+      b.onclick=function(){n=i;paint()};return b;
+    });
+    function paint(){all.forEach(function(b,i){b.textContent=i<n?"\u2605":"\u2606"})}
+    paint();
+    el("label","","Comment (optional, others can read it)",w);var text=el("input","","",w);text.maxLength=200;text.value=str(old,"comment");
+    var msg;btn("Save rating",function(){
+      if(!n)return msg.textContent="Tap a star first.";
+      msg.textContent="Saving...";
+      patch(path,{from:{stringValue:me.uid},to:{stringValue:to},stars:{integerValue:String(n)},comment:{stringValue:text.value.trim()},request:{stringValue:d.name.split("/").pop()}})
+      .then(function(){msg.textContent="Thank you. Your rating is saved."}).catch(function(){msg.textContent="Could not save. Try again."});
+    },w);
+    msg=el("p","m","",w);btn("Back",sent,w,true);
+  }).catch(fail);
+}
+function reviews(d,all){
+  var w=screen(str(d,"name"));
+  all.forEach(function(r){var c=el("div","c","",w);el("div","",stars(num(r,"stars")),c).style.color="#d4af37";el("div","m",str(r,"comment")||"No comment",c)});
+  btn("Back to electricians",list,w,true);
+}
+function allRequests(){
+  var w=screen("All requests"),wait=el("p","m","Loading...",w);
+  Promise.all([everything("requests"),everything("electricians")]).then(function(res){
+    var names={};res[1].forEach(function(e){names[e.name.split("/").pop()]=str(e,"name")});
+    wait.remove();var docs=res[0].sort(function(a,b){return b.createTime<a.createTime?-1:1});
+    var count=function(k){return docs.filter(function(d){return str(d,"status")===k}).length};
+    el("p","m",docs.length+" total: "+count("pending")+" waiting, "+count("accepted")+" accepted, "+count("done")+" done, "+count("declined")+" declined",w);
+    docs.forEach(function(d){
+      var c=ticket(d,str(d,"name")+" \u2192 "+(str(d,"toName")||names[str(d,"to")]||"Electrician"),w);
+      el("div","m","Customer phone: "+str(d,"phone"),c);
+    });
+    btn("Refresh",allRequests,w,true);
   }).catch(fail);
 }
 function card(d,w){
@@ -793,8 +846,10 @@ function card(d,w){
 }
 function list(){
   var w=screen("Verified electricians"),wait=el("p","m","Loading...",w);
-  Promise.all([query(true),api("/users/"+me.uid)]).then(function(res){
-    var docs=res[0],mine=str(res[1],"area");wait.remove();
+  Promise.all([query(true),api("/users/"+me.uid),everything("reviews").catch(function(){return []})]).then(function(res){
+    var docs=res[0],mine=str(res[1],"area"),rated={};res[2].forEach(function(r){var k=str(r,"to");(rated[k]=rated[k]||[]).push(r)});
+    function of(d){return rated[d.name.split("/").pop()]||[]}
+    function avg(d){var r=of(d);return r.length?r.reduce(function(t,x){return t+num(x,"stars")},0)/r.length:0}wait.remove();
     btn("My requests",sent,w,true);
     var here=null,go=btn("Find nearest to me",function(){
       go.textContent="Finding you...";
@@ -809,11 +864,14 @@ function list(){
       else if(!here&&pick.value&&!docs.some(near))el("p","m","None in "+pick.value+" yet. Here are others in Nairobi.",out);
       docs.slice().sort(function(x,y){
         if(here){var a=km(here,x),b=km(here,y);if(a!==b)return a<b?-1:1}
-        return near(y)-near(x);
+        return near(y)-near(x)||avg(y)-avg(x);
       }).forEach(function(d){
         var c=card(d,out),dist=here?km(here,d):Infinity;
         var label=dist<Infinity?(dist<1?"Under 1 km away":dist.toFixed(1)+" km away"):near(d)?"Near you":"";
         if(label){if(dist<=3||near(d)&&dist===Infinity)c.classList.add("near");el("span","tag nr",label,c.querySelector(".nm").parentNode)}
+        var got=of(d);
+        if(got.length){var line=el("button","",stars(avg(d))+" "+avg(d).toFixed(1)+" ("+got.length+")",c);line.style.cssText="background:none;border:0;color:#d4af37;font-size:15px;padding:10px 0 0";line.onclick=function(){reviews(d,got)}}
+        else el("div","m","No ratings yet",c);
         btn("Request",function(){ask(d)},c);
         var a=el("a","b o","Call "+str(d,"phone"),c);a.href="tel:"+str(d,"phone").replace(/[^0-9+]/g,"");
       });
