@@ -652,86 +652,95 @@ react/cjs/react-jsx-runtime.production.js:
 <script>
 /* === BEA ELECTRICIANS === */
 (function(){
-  var ROOT="https://firestore.googleapis.com/v1/projects/powernest-f2fee/databases/(default)/documents";
-  var box,token,me;
-  function el(tag,text,css,click){var e=document.createElement(tag);if(text)e.textContent=text;if(css)e.style.cssText=css;if(click)e.onclick=click;return e}
-  var BTN="display:block;width:100%;box-sizing:border-box;padding:15px;margin:10px 0;border-radius:14px;border:1px solid #d4af37;background:#d4af37;color:#030812;font-weight:700;font-size:16px;text-align:center;text-decoration:none";
-  var ALT=BTN+";background:transparent;color:#d4af37";
-  var INPUT="display:block;width:100%;box-sizing:border-box;padding:14px;margin:8px 0;border-radius:12px;border:1px solid #1c2638;background:#0e1523;color:#fff;font-size:16px";
-  function screen(title){
-    box.textContent="";
-    box.appendChild(el("button","\u2190 Back","background:none;border:0;color:#9ca3af;font-size:15px;padding:0 0 14px",function(){box.remove()}));
-    box.appendChild(el("h2",title,"margin:0 0 12px"));
-  }
-  function say(t){var p=el("p",t,"color:#9ca3af");box.appendChild(p);return p}
-  function api(path,method,body){
-    return fetch(ROOT+path,{method:method||"GET",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:body&&JSON.stringify(body)})
-      .then(function(r){if(r.status===404)return null;if(!r.ok)throw 0;return r.json()});
-  }
-  function str(d,k){return d&&d.fields&&d.fields[k]?d.fields[k].stringValue:""}
-  function fail(){say("Could not connect. Check your internet, or sign out and in again.")}
-  window.pnElectricians=function(){
-    box=el("div","","position:fixed;inset:0;z-index:99999;overflow:auto;background:#070b14;color:#fff;padding:calc(env(safe-area-inset-top,0px) + 22px) 20px 30px;font-family:system-ui,sans-serif");
-    document.body.appendChild(box);
-    screen("BEA Electricians");
-    try{me=JSON.parse(localStorage.getItem("pn_session"))}catch(e){me=null}
-    if(!me)return say("Please sign out and sign in again once to use this.");
-    var wait=say("Loading...");
-    fetch("https://securetoken.googleapis.com/v1/token?key="+window.PN_FIREBASE_KEY,{method:"POST",
-      headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(me.refresh)})
-    .then(function(r){if(!r.ok)throw 0;return r.json()})
-    .then(function(j){token=j.id_token;return api("/users/"+me.uid)})
-    .then(function(d){var r=str(d,"role");r==="customer"?list():r==="electrician"?profile():choose()})
-    .catch(function(){wait.remove();fail()});
-  };
-  function choose(){
-    screen("Who are you?");
-    function pick(role){
-      api("/users/"+me.uid+"?updateMask.fieldPaths=role&updateMask.fieldPaths=name","PATCH",{fields:{role:{stringValue:role},name:{stringValue:me.name}}})
-        .then(function(){role==="customer"?list():profile()}).catch(fail);
-    }
-    box.appendChild(el("button","I need an electrician",BTN,function(){pick("customer")}));
-    box.appendChild(el("button","I am an electrician",ALT,function(){pick("electrician")}));
-  }
-  function list(){
-    screen("Verified electricians");
-    var wait=say("Loading...");
-    api(":runQuery","POST",{structuredQuery:{from:[{collectionId:"electricians"}],where:{fieldFilter:{field:{fieldPath:"verified"},op:"EQUAL",value:{booleanValue:true}}}}})
-    .then(function(rows){
-      wait.remove();
-      var docs=(rows||[]).map(function(x){return x.document}).filter(Boolean);
-      if(!docs.length)say("No verified electricians yet. Check back soon.");
-      docs.forEach(function(d){
-        var c=el("div","","border:1px solid #1c2638;background:#0e1523;border-radius:16px;padding:16px;margin:12px 0");
-        c.appendChild(el("div",str(d,"name")+" \u2713","font-weight:700;font-size:17px"));
-        c.appendChild(el("div",str(d,"area"),"color:#9ca3af"));
-        var a=el("a","Call "+str(d,"phone"),BTN);a.href="tel:"+str(d,"phone").replace(/[^0-9+]/g,"");
-        c.appendChild(a);box.appendChild(c);
-      });
-      box.appendChild(el("button","Change role",ALT,choose));
-    }).catch(function(){wait.remove();fail()});
-  }
-  function profile(){
-    screen("Electrician profile");
-    api("/electricians/"+me.uid).then(function(d){
-      var ok=!!(d&&d.fields&&d.fields.verified&&d.fields.verified.booleanValue);
-      say(ok?"You are verified. Customers can see and call you.":d?"Saved. Waiting for BEA to check your certificate.":"Fill this in, then BEA will check your certificate.");
-      function input(k,label){var i=el("input","",INPUT);i.placeholder=label;i.value=str(d,k)||(k==="name"?me.name:"");box.appendChild(i);return i}
-      var name=input("name","Full name"),phone=input("phone","Phone number"),area=input("area","Area, e.g. Dagoretti");
-      name.disabled=phone.disabled=ok;
-      var msg;
-      box.appendChild(el("button","Save",BTN,function(){
-        if(!name.value.trim()||phone.value.replace(/\D/g,"").length<9||!area.value.trim())return msg.textContent="Fill in name, a full phone number and area.";
-        var f={name:{stringValue:name.value.trim()},phone:{stringValue:phone.value.trim()},area:{stringValue:area.value.trim()}};
-        if(!d)f.verified={booleanValue:false};
-        var q=Object.keys(f).map(function(k){return "updateMask.fieldPaths="+k}).join("&");
-        msg.textContent="Saving...";
-        api("/electricians/"+me.uid+"?"+q,"PATCH",{fields:f}).then(function(x){d=x;msg.textContent="Saved."}).catch(function(){msg.textContent="Could not save. Try again."});
-      }));
-      msg=say("");
-      box.appendChild(el("button","Change role",ALT,choose));
-    }).catch(fail);
-  }
+var ROOT="https://firestore.googleapis.com/v1/projects/powernest-f2fee/databases/(default)/documents",ADMIN="fmburu744@gmail.com";
+var box,token,me,admin;
+var CSS="#bea{position:fixed;inset:0;z-index:99999;overflow:auto;background:radial-gradient(ellipse at top,#0d1426,#070b14 60%);color:#fff;font-family:system-ui,sans-serif;padding:calc(env(safe-area-inset-top,0px) + 18px) 18px 32px}#bea .w{max-width:420px;margin:0 auto}#bea h2{margin:8px 0 14px;font-size:24px}#bea .c{background:#0e1523;border:1px solid #1c2638;border-radius:18px;padding:16px;margin:12px 0}#bea label{display:block;font-size:12px;color:#8b94a7;margin:12px 0 5px}#bea input{box-sizing:border-box;width:100%;padding:13px;border-radius:12px;border:1px solid #26324a;background:#0a101d;color:#fff;font-size:16px}#bea .b{display:block;box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border-radius:14px;border:1px solid #d4af37;background:#d4af37;color:#070b14;font-weight:700;font-size:16px;text-align:center;text-decoration:none}#bea .o{background:transparent;color:#d4af37}#bea .m{color:#9ca3af;font-size:14px;margin:6px 0}#bea .av{width:92px;height:92px;border-radius:50%;object-fit:cover;background:#111a2e;border:2px solid #d4af37;display:block;margin:0 auto}#bea .doc{width:100%;border-radius:12px;margin-top:8px}#bea .tag{display:inline-block;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:700}#bea .row{display:flex;gap:12px;align-items:center}#bea .row .av{width:56px;height:56px;margin:0;flex:none}";
+function el(tag,cls,text,to){var e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;if(to)to.appendChild(e);return e}
+function btn(t,f,to,alt){var b=el("button",alt?"b o":"b",t,to);b.onclick=f;return b}
+function screen(title){box.textContent="";var w=el("div","w","",box);var back=el("button","","\u2190 Back",w);back.style.cssText="background:none;border:0;color:#9ca3af;font-size:15px;padding:0";back.onclick=function(){box.remove()};el("h2","",title,w);return w}
+function api(path,method,body){return fetch(ROOT+path,{method:method||"GET",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:body&&JSON.stringify(body)}).then(function(r){if(r.status===404)return null;if(!r.ok)throw 0;return r.json()})}
+function str(d,k){return d&&d.fields&&d.fields[k]?d.fields[k].stringValue||"":""}
+function isOk(d){return !!(d&&d.fields&&d.fields.verified&&d.fields.verified.booleanValue)}
+function patch(path,f){return api(path+"?"+Object.keys(f).map(function(k){return "updateMask.fieldPaths="+k}).join("&"),"PATCH",{fields:f})}
+function fail(){el("p","m","Could not connect. Check your internet, or sign out and in again.",box.firstChild)}
+function query(v){return api(":runQuery","POST",{structuredQuery:{from:[{collectionId:"electricians"}],where:{fieldFilter:{field:{fieldPath:"verified"},op:"EQUAL",value:{booleanValue:v}}}}}).then(function(r){return (r||[]).map(function(x){return x.document}).filter(Boolean)})}
+function shrink(file,max,done){var url=URL.createObjectURL(file),i=new Image();i.onload=function(){var k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext("2d").drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(url);done(c.toDataURL("image/jpeg",0.7))};i.onerror=function(){alert("Could not read that photo. Try another.")};i.src=url}
+function picker(max,done,to){var i=el("input","","",to);i.type="file";i.accept="image/*";i.onchange=function(){if(i.files[0])shrink(i.files[0],max,done)}}
+window.pnElectricians=function(){
+  box=el("div","","",document.body);box.id="bea";el("style","",CSS,document.head);
+  var w=screen("BEA Electricians");
+  try{me=JSON.parse(localStorage.getItem("pn_session"))}catch(e){me=null}
+  if(!me)return el("p","m","Please sign out and sign in again once to use this.",w);
+  el("p","m","Loading...",w);
+  fetch("https://securetoken.googleapis.com/v1/token?key="+window.PN_FIREBASE_KEY,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(me.refresh)})
+  .then(function(r){if(!r.ok)throw 0;return r.json()})
+  .then(function(j){token=j.id_token;var p=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));admin=p.email===ADMIN;return api("/users/"+me.uid)})
+  .then(function(d){var r=str(d,"role");r==="customer"?list():r==="electrician"?profile():choose()}).catch(fail);
+};
+function footer(w){btn("Change role",choose,w,true);if(admin)btn("Review applications",review,w,true)}
+function choose(){
+  var w=screen("How can we help?");
+  function pick(role){patch("/users/"+me.uid,{role:{stringValue:role},name:{stringValue:me.name}}).then(function(){role==="customer"?list():profile()}).catch(fail)}
+  btn("I need an electrician",function(){pick("customer")},w);
+  btn("I am an electrician",function(){pick("electrician")},w,true);
+  if(admin)btn("Review applications",review,w,true);
+}
+function card(d,w){
+  var c=el("div","c","",w),r=el("div","row","",c),img=el("img","av","",r);if(str(d,"photo"))img.src=str(d,"photo");
+  var t=el("div","","",r);el("div","",str(d,"name")+(isOk(d)?" \u2713":""),t).style.cssText="font-weight:700;font-size:17px";
+  el("div","m",[str(d,"area"),str(d,"years")&&str(d,"years")+" yrs"].filter(Boolean).join(" \u00b7 "),t);
+  if(str(d,"skills"))el("div","m",str(d,"skills"),c);
+  return c;
+}
+function list(){
+  var w=screen("Verified electricians"),wait=el("p","m","Loading...",w);
+  query(true).then(function(docs){
+    wait.remove();if(!docs.length)el("p","m","No verified electricians yet. Check back soon.",w);
+    docs.forEach(function(d){var a=el("a","b","Call "+str(d,"phone"),card(d,w));a.href="tel:"+str(d,"phone").replace(/[^0-9+]/g,"")});
+    footer(w);
+  }).catch(fail);
+}
+function profile(){
+  var w=screen("Electrician profile"),wait=el("p","m","Loading...",w);
+  Promise.all([api("/electricians/"+me.uid),api("/certificates/"+me.uid)]).then(function(res){
+    var d=res[0],ok=isOk(d),photo=str(d,"photo"),cert=str(res[1],"image"),newCert="";
+    wait.remove();
+    var tag=el("span","tag",ok?"\u2713 Verified":d?"Pending review":"Not submitted",w);tag.style.cssText=ok?"background:#123524;color:#4ade80":"background:#2b2410;color:#d4af37";
+    var c=el("div","c","",w),av=el("img","av","",c);if(photo)av.src=photo;
+    el("label","","Profile photo",c);picker(320,function(u){photo=u;av.src=u},c);
+    function field(k,l,type){el("label","",l,c);var i=el("input","","",c);i.type=type||"text";i.value=str(d,k)||(k==="name"?me.name:"");return i}
+    var name=field("name","Full name (as on your ID)"),phone=field("phone","Phone number","tel"),area=field("area","Area"),years=field("years","Years of experience","number"),skills=field("skills","Skills, e.g. wiring, solar, repairs");
+    name.disabled=phone.disabled=ok;
+    var cc=el("div","c","",w);el("div","","Certificate",cc).style.fontWeight="700";el("div","m","Only you and BEA can see this.",cc);
+    var shot=el("img","doc","",cc);if(cert)shot.src=cert;else shot.hidden=true;
+    if(!ok)picker(1000,function(u){newCert=u;shot.src=u;shot.hidden=false},cc);
+    var msg;
+    btn(d?"Save changes":"Submit for review",function(){
+      var v=[name,phone,area,years,skills].map(function(i){return i.value.trim()});
+      if(!v[0]||v[1].replace(/\D/g,"").length<9||!v[2])return msg.textContent="Fill in your name, a full phone number and area.";
+      if(!photo)return msg.textContent="Add a profile photo.";
+      if(!ok&&!cert&&!newCert)return msg.textContent="Add a photo of your certificate.";
+      msg.textContent="Saving...";
+      var f={};["name","phone","area","years","skills"].forEach(function(k,n){f[k]={stringValue:v[n]}});f.photo={stringValue:photo};
+      if(!d)f.verified={booleanValue:false};
+      (newCert?patch("/certificates/"+me.uid,{image:{stringValue:newCert}}):Promise.resolve())
+      .then(function(){return patch("/electricians/"+me.uid,f)}).then(profile).catch(function(){msg.textContent="Could not save. Try again."});
+    },w);
+    msg=el("p","m","",w);footer(w);
+  }).catch(fail);
+}
+function review(){
+  var w=screen("Applications"),wait=el("p","m","Loading...",w);
+  query(false).then(function(docs){
+    wait.remove();if(!docs.length)el("p","m","Nothing waiting.",w);
+    docs.forEach(function(d){
+      var id=d.name.split("/").pop(),c=card(d,w);el("div","m",str(d,"phone"),c);
+      var shot=el("img","doc","",c);api("/certificates/"+id).then(function(x){if(x)shot.src=str(x,"image");else el("div","m","No certificate uploaded.",c)});
+      btn("Approve",function(){if(this.textContent==="Approve")return this.textContent="Tap again to approve";patch("/electricians/"+id,{verified:{booleanValue:true}}).then(review).catch(fail)},c);
+    });
+    footer(w);
+  }).catch(fail);
+}
 })();
 </script>
 </body></html>
