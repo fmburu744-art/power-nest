@@ -52,6 +52,10 @@ jobs:
           cp badge-96.png android/app/src/main/res/drawable/ic_stat_pn.png
           sed -i 's|</application>|<meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_pn" /></application>|' android/app/src/main/AndroidManifest.xml
 
+      - name: Pop-up notifications
+        run: |
+          sed -i 's|</application>|<meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="pn-push" /></application>|' android/app/src/main/AndroidManifest.xml
+
       - name: Allow location
         run: |
           sed -i 's|</manifest>|<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" /><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /></manifest>|' android/app/src/main/AndroidManifest.xml
