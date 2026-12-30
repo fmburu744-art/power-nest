@@ -685,7 +685,7 @@ window.pnElectricians=function(){
   el("p","m","Loading...",w);
   fetch("https://securetoken.googleapis.com/v1/token?key="+window.PN_FIREBASE_KEY,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(me.refresh)})
   .then(function(r){if(!r.ok)throw 0;return r.json()})
-  .then(function(j){token=j.id_token;var p=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));admin=p.email===ADMIN;return api("/users/"+me.uid)})
+  .then(function(j){token=j.id_token;var p=JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));admin=p.email===ADMIN;saveToken();return api("/users/"+me.uid)})
   .then(function(d){var r=str(d,"role");r==="customer"?list():r==="electrician"?profile():choose()}).catch(fail);
 };
 function footer(w){btn("Change role",choose,w,true);if(admin){btn("Review applications",review,w,true);btn("All requests",allRequests,w,true);btn("Money",money,w,true)}}
@@ -775,12 +775,40 @@ function seen(d){return !!(d.fields.seen&&d.fields.seen.booleanValue)}
 function ticket(d,title,w){
   var c=el("div","c","",w),st=str(d,"status");
   el("div","nm",title,c);
-  var tag=el("span","tag",st==="done"?"\u2713 Job done":st==="accepted"?"\u2713 Accepted":st==="declined"?"Declined":"Waiting",c);
-  tag.style.cssText="margin-top:8px;"+(st==="accepted"||st==="done"?"background:#123524;color:#4ade80":st==="declined"?"background:#3a1620;color:#f87171":"background:#2b2410;color:#d4af37");
+  var tag=el("span","tag",st==="done"?"\u2713 Job done":st==="accepted"?"\u2713 Accepted":st==="declined"?"Declined":st==="cancelled"?"Cancelled":"Waiting",c);
+  tag.style.cssText="margin-top:8px;"+(st==="accepted"||st==="done"?"background:#123524;color:#4ade80":st==="declined"||st==="cancelled"?"background:#3a1620;color:#f87171":"background:#2b2410;color:#d4af37");
   if(num(d,"amount")){var k=str(d,"confirm"),p=el("span","tag",k==="yes"?"\u2713 Confirmed":k==="no"?"\u26A0 Disputed":"\u23F3 Waiting for customer",c);p.style.cssText="margin:8px 0 0 6px;"+(k==="yes"?"background:#123524;color:#4ade80":k==="no"?"background:#3a1620;color:#f87171":"background:#2b2410;color:#d4af37")}
   el("div","",str(d,"note"),c).style.marginTop="10px";
   el("div","m",new Date(d.createTime).toLocaleString("en-KE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}),c);
   return c;
+}
+function ping(d){fetch(NOTIFY,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id:d.name.split("/").pop()})}).catch(function(){})}
+function agreed(d){return !!(d.fields.agreed&&d.fields.agreed.booleanValue)}
+function priceBox(d,c,redraw,pro){
+  var box=el("div","",null,c),msg,price=num(d,"price"),mine=str(d,"by")===me.uid,other=pro?"customer":"electrician";
+  box.style.cssText="margin-top:14px;padding-top:14px;border-top:1px solid #26324a";
+  function save(f){
+    msg.textContent="Saving...";
+    api("/requests/"+d.name.split("/").pop()+"?"+Object.keys(f).map(function(k){return "updateMask.fieldPaths="+k}).join("&"),"PATCH",{fields:f})
+    .then(function(){Object.assign(d.fields,f);ping(d);redraw()}).catch(function(){msg.textContent="Could not save. Go back, open again and retry."});
+  }
+  function head(small,big){el("div","m",small,box);el("div","",big,box).style.cssText="font-size:26px;font-weight:800;color:#d4af37;margin:2px 0"}
+  if(agreed(d)){head("\u2713 Agreed price",ksh(price));el("div","m",pro?"You can start the work.":"The work can start.",box);return}
+  if(price)head(mine?"Your price":"The "+other+" offers",ksh(price));
+  if(price&&mine)el("div","m","\u23F3 Waiting for the "+other+" to answer.",box);
+  if(price&&!mine)btn("Accept "+ksh(price),function(){save({agreed:{booleanValue:true}})},box);
+  if(price||pro){
+    el("label","",price?(mine?"Change your price (KSh)":"Or offer another price (KSh)"):"After checking the work, send your price (KSh)",box);
+    var i=el("input","",null,box);i.type="number";i.inputMode="numeric";
+    btn(price?"Send new price":"Send price",function(){
+      var v=Math.round(Number(i.value));
+      if(!(v>0&&v<=1000000))return msg.textContent="Enter the price in shillings.";
+      save({price:{integerValue:String(v)},by:{stringValue:me.uid}});
+    },box,!!price);
+  }else el("div","m","The electrician will send a price after seeing the work.",box);
+  var x=btn("Cancel job",function(){if(x.textContent==="Cancel job")return x.textContent="Tap again to cancel";save({status:{stringValue:"cancelled"}})},box,true);
+  x.style.cssText="border-color:#5b2530;color:#f87171";
+  msg=el("div","m","",box);
 }
 function inbox(){
   var w=screen("Requests"),wait=el("p","m","Loading...",w);
@@ -788,9 +816,9 @@ function inbox(){
     var docs=res[0],owed=totals(docs,res[1]).owed,blocked=owed>LIMIT;pause(me.uid,blocked);
     wait.remove();
     if(blocked){var warn=el("div","c","",w);warn.style.borderColor="#f87171";el("div","nm","New jobs paused",warn);el("div","m","You owe BEA "+ksh(owed)+". The limit is "+ksh(LIMIT)+". Pay BEA to start getting jobs again.",warn)}
-    var tabs=el("div","","",w),out=el("div","","",w),view="pending",names={pending:"New",accepted:"Accepted",declined:"Declined"};
+    var tabs=el("div","","",w),out=el("div","","",w),view="pending",names={pending:"New",accepted:"Accepted",declined:"Closed"};
     tabs.style.cssText="display:flex;gap:8px";
-    function tab(d){var st=str(d,"status");return st==="done"?"accepted":st}
+    function tab(d){var st=str(d,"status");return st==="done"?"accepted":st==="cancelled"?"declined":st}
     function path(d){return "/requests/"+d.name.split("/").pop()}
     function show(){
       tabs.textContent="";out.textContent="";
@@ -809,15 +837,15 @@ function inbox(){
         if(str(d,"status")==="accepted"&&num(d,"lat")!==null){var go=el("a","b","Directions to customer",c);go.href="https://www.google.com/maps/dir/?api=1&destination="+num(d,"lat")+","+num(d,"lng");go.target="_blank"}
         if(view!=="declined"){var a=el("a","b o","Call "+phone,c);a.href="tel:"+phone.replace(/[^0-9+]/g,"")}
         if(str(d,"status")==="accepted"){
-          el("label","","Amount the customer paid (KSh)",c);var amt=el("input","","",c);amt.type="number";amt.inputMode="numeric";
-          var note2,sure=0,arm=btn("Job done",function(){
-            var v=Math.round(Number(amt.value));
-            if(!(v>0&&v<=1000000))return note2.textContent="Enter the amount in shillings.";
-            if(sure!==v){sure=v;arm.textContent="Tap again to confirm";return note2.textContent="BEA fee: "+ksh(fee(v,RATE))+". You keep "+ksh(v-fee(v,RATE))+"."}
-            var f={status:{stringValue:"done"},amount:{integerValue:String(v)},rate:{integerValue:String(RATE)}};
-            patch(path(d),f).then(function(){Object.assign(d.fields,f);show()}).catch(function(){note2.textContent="Could not save. Try again."});
-          },c);
-          note2=el("div","m","",c);
+          priceBox(d,c,show,true);
+          if(agreed(d)){
+            var note2,sure=false,v=num(d,"price"),arm=btn("Job done, "+ksh(v)+" paid",function(){
+              if(!sure){sure=true;arm.textContent="Tap again to confirm";return note2.textContent="BEA fee: "+ksh(fee(v,RATE))+". You keep "+ksh(v-fee(v,RATE))+"."}
+              var f={status:{stringValue:"done"},amount:{integerValue:String(v)},rate:{integerValue:String(RATE)}};
+              patch(path(d),f).then(function(){Object.assign(d.fields,f);ping(d);show()}).catch(function(){note2.textContent="Could not save. Try again."});
+            },c);
+            note2=el("div","m","",c);
+          }
         }
         if(view==="pending"){
           var msg;
@@ -838,6 +866,7 @@ function sent(){
     wait.remove();if(!docs.length)el("p","m","You have not sent any requests yet.",w);
     docs.forEach(function(d){
       var c=ticket(d,str(d,"toName")||"Electrician",w);
+      if(str(d,"status")==="accepted")priceBox(d,c,sent,false);
       var paid=num(d,"amount");
       if(paid){
         el("div","","Electrician recorded "+ksh(paid),c).style.marginTop="10px";
