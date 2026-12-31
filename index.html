@@ -747,6 +747,13 @@ function pinPicker(w){
   return function(){return spot};
 }
 function ask(d){
+  var id=d.name.split("/").pop();
+  requests("from").then(function(r){
+    var open=r.filter(function(x){var st=str(x,"status");return str(x,"to")===id&&(st==="pending"||st==="accepted")})[0];
+    if(open)sent(open.name.split("/").pop());else askNew(d);
+  }).catch(function(){askNew(d)});
+}
+function askNew(d){
   var to=d.name.split("/").pop(),w=screen("Request "+str(d,"name"));
   el("label","","Your phone number",w);var phone=el("input","","",w);phone.type="tel";phone.value=localStorage.getItem("pn_phone")||"";
   el("label","","What do you need?",w);var note=el("input","","",w);note.maxLength=140;note.placeholder="e.g. Wiring problem in Kayole";
@@ -760,7 +767,7 @@ function ask(d){
     .then(function(r){
       var id=r.name.split("/").pop();
       return fetch(NOTIFY,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id:id})})
-        .then(function(x){return x.json()}).then(function(j){if(!j.sent)throw 0;msg.textContent="Sent. They have been notified."})
+        .then(function(x){return x.json()}).then(function(j){if(!j.sent)throw 0;sent(id)})
         .catch(function(){msg.textContent="Request saved, but they were not notified. Please call them."});
     }).catch(function(){b.disabled=false;msg.textContent="Could not send. Try again."});
   },w);
@@ -785,7 +792,7 @@ function ticket(d,title,w){
 function ping(d){fetch(NOTIFY,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id:d.name.split("/").pop()})}).catch(function(){})}
 function agreed(d){return !!(d.fields.agreed&&d.fields.agreed.booleanValue)}
 function priceBox(d,c,redraw,pro){
-  var box=el("div","",null,c),msg,price=num(d,"price"),mine=str(d,"by")===me.uid,other=pro?"customer":"electrician";
+  var box=el("div","",null,c),msg,price=num(d,"price"),mine=str(d,"by")===me.uid&&str(d,"from")!==str(d,"to"),other=pro?"customer":"electrician";
   box.style.cssText="margin-top:14px;padding-top:14px;border-top:1px solid #26324a";
   function save(f){
     msg.textContent="Saving...";
@@ -796,7 +803,7 @@ function priceBox(d,c,redraw,pro){
   if(agreed(d)){head("\u2713 Agreed price",ksh(price));el("div","m",pro?"You can start the work.":"The work can start.",box);return}
   if(price)head(mine?"Your price":"The "+other+" offers",ksh(price));
   if(price&&mine)el("div","m","\u23F3 Waiting for the "+other+" to answer.",box);
-  if(price&&!mine)btn("Accept "+ksh(price),function(){save({agreed:{booleanValue:true}})},box);
+  if(price&&!mine){btn("Accept "+ksh(price),function(){save({agreed:{booleanValue:true}})},box);btn("Decline price",function(){save({price:{integerValue:"0"},by:{stringValue:me.uid}})},box,true)}
   if(price||pro){
     el("label","",price?(mine?"Change your price (KSh)":"Or offer another price (KSh)"):"After checking the work, send your price (KSh)",box);
     var i=el("input","",null,box);i.type="number";i.inputMode="numeric";
@@ -860,13 +867,16 @@ function inbox(){
     show();btn("Refresh",inbox,w,true);btn("My profile",profile,w,true);
   }).catch(fail);
 }
-function sent(){
-  var w=screen("My requests"),wait=el("p","m","Loading...",w);
+function sent(focus){
+  if(typeof focus!=="string")focus=null;
+  function again(){sent(focus)}
+  var w=screen(focus?"Your request":"My requests"),wait=el("p","m","Loading...",w);
   requests("from").then(function(docs){
+    if(focus)docs=docs.filter(function(d){return d.name.split("/").pop()===focus});
     wait.remove();if(!docs.length)el("p","m","You have not sent any requests yet.",w);
     docs.forEach(function(d){
       var c=ticket(d,str(d,"toName")||"Electrician",w);
-      if(str(d,"status")==="accepted")priceBox(d,c,sent,false);
+      if(str(d,"status")==="accepted")priceBox(d,c,again,false);
       var paid=num(d,"amount");
       if(paid){
         el("div","","Electrician recorded "+ksh(paid),c).style.marginTop="10px";
@@ -878,7 +888,7 @@ function sent(){
       }
       if(str(d,"status")==="done"&&str(d,"to")!==me.uid)btn("Rate this job",function(){rate(d)},c);
     });
-    btn("Refresh",sent,w,true);btn("Back to electricians",list,w,true);
+    btn("Refresh",again,w,true);btn("Back to electricians",list,w,true);
   }).catch(fail);
 }
 function stars(n){n=Math.round(n);return "\u2605\u2605\u2605\u2605\u2605".slice(0,n)+"\u2606\u2606\u2606\u2606\u2606".slice(0,5-n)}
@@ -987,6 +997,7 @@ function card(d,w){
   return c;
 }
 function list(){
+  window.beaHome=list;
   var w=screen("Electricians"),head=w.lastChild;w.classList.add("home");el("p","m sub","Verified by BEA \u00B7 Nairobi",w);var wait=el("p","m","Loading...",w);
   Promise.all([query(true),api("/users/"+me.uid),everything("reviews").catch(function(){return []})]).then(function(res){
     var docs=res[0].filter(function(d){var p=d.fields.paused;return !(p&&p.booleanValue)}),mine=str(res[1],"area"),rated={};res[2].forEach(function(r){var k=str(r,"to");(rated[k]=rated[k]||[]).push(r)});
@@ -1179,6 +1190,72 @@ window.pnDeleteAccount=function(){
     var b=[].filter.call(document.querySelectorAll("#root button"),function(b){return /^\u2190/.test(b.textContent.trim())})[0];
     if(b)b.click();
   };
+})();
+</script>
+<script>
+/* === Android back gesture === */
+(function(){
+  var App=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.App;
+  if(!App)return;
+  App.addListener("backButton",function(){
+    if(window.beaGuideClose&&window.beaGuideClose())return;
+    var bea=document.getElementById("bea");
+    if(bea){var h=bea.querySelector("h2");if(h&&h.textContent!=="Electricians"&&bea.querySelector(".w"))return window.beaHome();return bea.remove()}
+    var b=[].filter.call(document.querySelectorAll("#root button"),function(b){return /^\u2190/.test(b.textContent.trim())})[0];
+    if(b)b.click();else App.exitApp();
+  });
+})();
+</script>
+<script>
+/* === BEA screen guides (first visit to each screen) === */
+(function(){
+  var T={
+    "Electricians":[["select","Your area","Pick where you are to see nearby electricians first."],["Near me","Near me","Sort electricians by distance from you."],["Request","Request a job","Tell the electrician what you need."],["Call","Call","Ring the electrician directly."],["My requests","My requests","Follow your jobs and agree on the price here."]],
+    "Request":[["input[type=tel]","Your number","So the electrician can reach you."],["input[maxlength='140']","The problem","Say briefly what needs fixing."],["Send request","Send it","The electrician gets a notification."]],
+    "Requests":[["New (","New jobs","Accept or decline new requests."],["Accepted (","Accepted","Send your price and finish jobs here."],["Refresh","Refresh","Check for updates."],["My profile","Your profile","Edit your details, photo and certificate."]],
+    "My requests":[[".c","Your job","See its status. Accept a price or offer another."],["Refresh","Refresh","Check for the electrician's answer."]],
+    "Your request":[[".c","Your job","Wait here for the answer, then agree on the price."],["Refresh","Refresh","Check for updates."]],
+    "Electrician profile":[["input","Your details","Fill these in so BEA can verify you and customers can find you."]]
+  };
+  var open=null;
+  function key(k){return "pn_guide_"+k}
+  function find(bea,q){
+    if(/^(select|input|\.)/.test(q))return bea.querySelector(q);
+    return [].filter.call(bea.querySelectorAll("button,a"),function(e){return e.textContent.indexOf(q)>-1})[0];
+  }
+  function close(){if(open){open.o.remove();try{localStorage.setItem(key(open.k),"1")}catch(x){}open=null}}
+  window.beaGuideClose=function(){if(!open)return false;close();return true};
+  function start(bea,k){
+    var steps=T[k].filter(function(s){return find(bea,s[0])});
+    if(!steps.length)return;
+    var o=document.createElement("div"),n=0;
+    o.style.cssText="position:fixed;inset:0;z-index:100001;font-family:system-ui,sans-serif;color:#fff";
+    o.innerHTML='<div style="position:fixed;border:2px solid #d4af37;border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.8);transition:all .3s"></div><div style="position:fixed;left:18px;right:18px;max-width:380px;margin:0 auto;background:#0e1523;border:1px solid #d4af37;border-radius:18px;padding:16px"></div>';
+    document.body.appendChild(o);open={o:o,k:k};
+    var hole=o.firstChild,tip=o.lastChild;
+    function show(){
+      var t=find(bea,steps[n][0]);if(!t)return close();
+      t.scrollIntoView({block:"center"});
+      setTimeout(function(){
+        var r=t.getBoundingClientRect(),h=Math.min(r.height,innerHeight*0.45),below=r.top+h/2<innerHeight/2;
+        hole.style.left=(r.left-5)+"px";hole.style.top=(r.top-5)+"px";hole.style.width=(r.width+10)+"px";hole.style.height=(h+10)+"px";
+        tip.style.top=below?(r.top+h+18)+"px":"auto";tip.style.bottom=below?"auto":(innerHeight-r.top+18)+"px";
+        var dots=steps.map(function(s,i){return '<i style="display:inline-block;width:'+(i===n?18:7)+'px;height:7px;border-radius:4px;margin-right:5px;background:'+(i===n?"#d4af37":"#38435c")+'"></i>'}).join("");
+        tip.innerHTML='<div style="font-size:18px;font-weight:800;color:#d4af37">'+steps[n][1]+'</div><div style="line-height:1.5;margin:6px 0 12px">'+steps[n][2]+'</div><div>'+dots+'</div><div style="display:flex;justify-content:space-between;margin-top:12px"><button style="background:none;border:0;color:#9ca3af;font-size:15px">Skip</button><button style="background:#d4af37;border:0;border-radius:12px;color:#111;font-weight:800;font-size:15px;padding:10px 22px">'+(n===steps.length-1?"Got it":"Next")+'</button></div>';
+        var b=tip.querySelectorAll("button");b[0].onclick=close;b[1].onclick=function(){if(++n<steps.length)show();else close()};
+      },80);
+    }
+    show();
+  }
+  setInterval(function(){
+    var bea=document.getElementById("bea");
+    if(open){if(!bea)close();return}
+    if(!bea||bea.textContent.indexOf("Loading...")>-1)return;
+    var h=bea.querySelector("h2");if(!h)return;
+    var k=h.textContent;if(!T[k]&&k.indexOf("Request ")===0)k="Request";
+    try{if(!T[k]||localStorage.getItem(key(k)))return}catch(x){return}
+    start(bea,k);
+  },700);
 })();
 </script>
 </body></html>
