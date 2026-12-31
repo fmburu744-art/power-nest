@@ -876,6 +876,8 @@ function sent(focus){
     wait.remove();if(!docs.length)el("p","m","You have not sent any requests yet.",w);
     docs.forEach(function(d){
       var c=ticket(d,str(d,"toName")||"Electrician",w);
+      if(num(d,"lat")!==null&&num(d,"lng")!==null){var pin=el("a","b o","\uD83D\uDCCD View problem location",c);pin.href="https://www.google.com/maps/search/?api=1&query="+num(d,"lat")+","+num(d,"lng");pin.target="_blank"}
+      else el("div","m","No location pin was saved for this request.",c);
       if(str(d,"status")==="accepted")priceBox(d,c,again,false);
       var paid=num(d,"amount");
       if(paid){
