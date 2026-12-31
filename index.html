@@ -726,24 +726,30 @@ function leaflet(){
 }
 function pinPicker(w){
   var spot=null;
-  el("label","","Where should they come? Drag the map to put the pin on your place",w);
-  var frame=el("div","","",w);frame.style.cssText="position:relative;height:300px;border-radius:18px;overflow:hidden;background:#1a2439;isolation:isolate";
-  var box=el("div","","",frame);box.style.cssText="position:absolute;inset:0";
-  var pin=el("div","","\uD83D\uDCCD",frame);pin.style.cssText="position:absolute;left:50%;top:50%;transform:translate(-50%,-92%);font-size:40px;z-index:1000;pointer-events:none";
-  var tools=el("div","","",w),info=el("div","m","Loading map...",w);
+  if(!document.getElementById("pn-mapcss"))el("style","",".pn-map{position:relative;height:min(52vh,400px);border-radius:22px;overflow:hidden;background:#1a2439;isolation:isolate;border:1px solid rgba(212,175,55,.55);box-shadow:0 12px 32px rgba(0,0,0,.45)}.pn-pin{position:absolute;left:50%;top:50%;z-index:1000;pointer-events:none;width:38px;height:38px;border-radius:50% 50% 50% 0;background:#d4af37;border:3px solid #070b14;box-sizing:border-box;transform:translate(-50%,-121%) rotate(-45deg);box-shadow:0 0 0 2px #d4af37;transition:margin .15s}.pn-pin:after{content:'';position:absolute;left:10px;top:10px;width:12px;height:12px;border-radius:50%;background:#070b14}.pn-dot{position:absolute;left:50%;top:50%;width:14px;height:6px;margin:-3px 0 0 -7px;border-radius:50%;background:rgba(7,11,20,.45);z-index:999;pointer-events:none}.pn-move .pn-pin{margin-top:-10px}.pn-chip{position:absolute;left:12px;right:12px;top:12px;z-index:1001;background:rgba(7,11,20,.92);color:#fff;border-radius:14px;padding:11px 14px;font-size:14px;text-align:center;pointer-events:none}#bea .pn-me{position:absolute;right:12px;bottom:26px;z-index:1001;width:52px;height:52px;border-radius:50%;border:0;background:#070b14;color:#d4af37;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.45)}.pn-map .leaflet-control-attribution{font-size:9px;background:rgba(255,255,255,.7)}",document.head).id="pn-mapcss";
+  el("label","","Where should they come?",w);
+  var frame=el("div","pn-map","",w),box=el("div","","",frame);box.style.cssText="position:absolute;inset:0";
+  el("div","pn-dot","",frame);el("div","pn-pin","",frame);
+  var info=el("div","pn-chip","Loading map...",frame);
+  var me_=el("button","pn-me","",frame);me_.type="button";me_.setAttribute("aria-label","Find my location");
+  me_.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>';
+  el("div","m","Drag the map until the pin sits on your place.",w);
   leaflet().then(function(){
     var map=L.map(box,{zoomControl:false}).setView([-1.286,36.817],12);
+    map.attributionControl.setPrefix(false);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap contributors"}).addTo(map);
-    function keep(){var c=map.getCenter();spot={lat:+c.lat.toFixed(5),lng:+c.lng.toFixed(5)};info.textContent="Pin set. Drag to adjust."}
-    map.on("dragend",keep);map.on("zoomend",function(){if(spot)keep()});
+    function keep(){var c=map.getCenter();spot={lat:+c.lat.toFixed(5),lng:+c.lng.toFixed(5)};info.textContent="\u2713 Location set"}
+    map.on("dragstart",function(){frame.classList.add("pn-move");info.textContent="Release to set the pin"});
+    map.on("dragend",function(){frame.classList.remove("pn-move");keep()});
+    map.on("zoomend",function(){if(spot)keep()});
     function find(){
       info.textContent="Finding you...";
-      var no=function(){info.textContent="Could not get your location. Drag the map to your place."};
+      var no=function(){info.textContent="Location is off. Drag the map to your place."};
       if(!navigator.geolocation)return no();
       navigator.geolocation.getCurrentPosition(function(p){map.setView([p.coords.latitude,p.coords.longitude],17,{animate:false});keep()},no,{enableHighAccuracy:true,timeout:20000});
     }
-    btn("Find my location",find,tools,true);find();setTimeout(function(){map.invalidateSize()},200);
-  }).catch(function(){frame.hidden=true;info.textContent="Map could not load. Describe your place in the note."});
+    me_.onclick=find;find();setTimeout(function(){map.invalidateSize()},200);
+  }).catch(function(){frame.hidden=true;el("div","m","Map could not load. Describe your place in the note.",w)});
   return function(){return spot};
 }
 function ask(d){
